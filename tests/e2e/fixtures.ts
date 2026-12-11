@@ -1,0 +1,154 @@
+import { chromium, test as base, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { createServer, type Server } from 'node:http';
+import path from 'node:path';
+
+const extensionPath = path.resolve(import.meta.dirname, '../../.output/chrome-mv3');
+
+interface Fixtures {
+  context: BrowserContext;
+  sw: Worker;
+  extensionId: string;
+  site: string;
+  /** Opens a test page with the given title and returns it. */
+  openTab: (title: string) => Promise<Page>;
+  /** Opens the manager as a normal tab in the same window. */
+  openManager: () => Promise<Page>;
+}
+
+export interface TabInfo {
+  id: number;
+  title: string;
+  url: string;
+  pinned: boolean;
+  groupId: number;
+  group?: { title: string; color: string; collapsed: boolean };
+}
+
+let server: Server;
+let port = 0;
+
+export const test = base.extend<Fixtures, { serverPort: number }>({
+  serverPort: [
+    async ({}, use) => {
+      server = createServer((req, res) => {
+        const title = decodeURIComponent((req.url ?? '/').slice(1)) || 'Home';
+        res.setHeader('content-type', 'text/html');
+        res.end(`<!doctype html><title>${title}</title><h1>${title}</h1>`);
+      });
+      await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+      port = (server.address() as { port: number }).port;
+      await use(port);
+      server.close();
+    },
+    { scope: 'worker' },
+  ],
+  site: async ({ serverPort }, use) => use(`http://127.0.0.1:${serverPort}`),
+  context: async ({}, use) => {
+    const context = await chromium.launchPersistentContext('', {
+      channel: 'chromium',
+      headless: true,
+      args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
+    });
+    await use(context);
+    await context.close();
+  },
+  sw: async ({ context }, use) => {
+    let [sw] = context.serviceWorkers();
+    sw ??= await context.waitForEvent('serviceworker');
+    await use(sw);
+  },
+  extensionId: async ({ sw }, use) => use(sw.url().split('/')[2]!),
+  openTab: async ({ context, site }, use) => {
+    await use(async (title) => {
+      const page = await context.newPage();
+      await page.goto(`${site}/${encodeURIComponent(title)}`);
+      return page;
+    });
+  },
+  openManager: async ({ context, extensionId }, use) => {
+    await use(async () => {
+      const page = await context.newPage();
+      await page.goto(`chrome-extension://${extensionId}/manager.html`);
+      await page.locator('.cm-content').waitFor();
+      await page.waitForFunction(() => document.querySelector('.cm-content')?.textContent !== '');
+      return page;
+    });
+  },
+});
+
+export const expect = test.expect;
+
+export async function tabs(sw: Worker): Promise<TabInfo[]> {
+  return sw.evaluate(async () => {
+    const all = await chrome.tabs.query({ currentWindow: undefined });
+    const groups = await chrome.tabGroups.query({});
+    return all
+      .sort((a, b) => a.windowId - b.windowId || a.index - b.index)
+      .map((t) => {
+        const g = groups.find((x) => x.id === t.groupId);
+        return {
+          id: t.id!,
+          title: t.title ?? '',
+          url: t.url ?? '',
+          pinned: t.pinned,
+          groupId: t.groupId,
+          group: g && { title: g.title ?? '', color: g.color, collapsed: g.collapsed },
+        };
+      });
+  });
+}
+
+/** Titles of the test pages, in tab order, with the group name in brackets. */
+export async function layout(sw: Worker): Promise<string[]> {
+  return (await tabs(sw))
+    .filter((t) => !t.url.startsWith('chrome-extension://') && t.url !== 'about:blank')
+    .map((t) => (t.group ? `[${t.group.title}] ${t.title}` : t.title));
+}
+
+export async function group(sw: Worker, titles: string[], title: string, color = 'blue') {
+  await sw.evaluate(
+    async ({ titles, title, color }) => {
+      const all = await chrome.tabs.query({});
+      const ids = all.filter((t) => titles.includes(t.title ?? '')).map((t) => t.id!);
+      const gid = await chrome.tabs.group({ tabIds: ids as [number, ...number[]] });
+      await chrome.tabGroups.update(gid, { title, color: color as chrome.tabGroups.Color });
+    },
+    { titles, title, color },
+  );
+}
+
+/** Types Vim keys into the editor. `<CR>` and `<Esc>` are pressed as keys. */
+export async function keys(page: Page, input: string) {
+  for (const part of input.split(/(<CR>|<Esc>|<C-l>)/).filter(Boolean)) {
+    if (part === '<CR>') {
+      await page.keyboard.press('Enter');
+      // Let the Vim command line close before the next keys.
+      await page.waitForTimeout(50);
+    }
+    else if (part === '<Esc>') await page.keyboard.press('Escape');
+    else if (part === '<C-l>') await page.keyboard.press('Control+l');
+    else await page.keyboard.type(part, { delay: 10 });
+  }
+}
+
+export async function bufferText(page: Page): Promise<string[]> {
+  return page.locator('.cm-line').allInnerTexts();
+}
+
+/** Opens the popup through the background script, as the shortcut does. */
+export async function openPopup(context: BrowserContext, sw: Worker, fromTitle?: string): Promise<Page> {
+  const opened = context.waitForEvent('page', (p) => p.url().includes('manager.html?window='));
+  await triggerShortcut(sw, fromTitle);
+  const page = await opened;
+  await page.locator('.cm-content').waitFor();
+  await page.waitForFunction(() => document.querySelector('.cm-content')?.textContent !== '');
+  return page;
+}
+
+/** Calls what the shortcut calls, from the window of the tab with the given title. */
+export async function triggerShortcut(sw: Worker, fromTitle?: string) {
+  await sw.evaluate(async (title) => {
+    const tabs = await chrome.tabs.query(title ? { title } : { url: 'http://127.0.0.1/*' });
+    await (globalThis as any).openManager(tabs[0]!.windowId);
+  }, fromTitle);
+}

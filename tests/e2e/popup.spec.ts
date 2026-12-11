@@ -1,0 +1,54 @@
+import { bufferText, expect, group, keys, layout, openPopup, test } from './fixtures';
+
+test('the popup edits the window it was opened from', async ({ context, sw, openTab }) => {
+  await openTab('Alpha');
+  await openTab('Beta');
+  await openTab('Gamma');
+  await group(sw, ['Beta', 'Gamma'], 'Research', 'cyan');
+  const page = await openPopup(context, sw);
+  const lines = (await bufferText(page)).join('|');
+  expect(lines).toContain('Alpha');
+  expect(lines).not.toContain('this page');
+  // The cursor starts on the active tab.
+  await keys(page, 'dd:wq<CR>');
+  await page.keyboard.press('y');
+  await page.waitForEvent('close');
+  expect(await layout(sw)).toEqual(['Alpha', '[Research] Beta']);
+});
+
+test('the shortcut focuses the existing popup instead of opening another', async ({ context, sw, openTab }) => {
+  await openTab('Alpha');
+  await openPopup(context, sw);
+  await sw.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: 'http://127.0.0.1/*' });
+    await (globalThis as any).openManager(tab!.windowId);
+  });
+  const popups = await sw.evaluate(async () => (await chrome.windows.getAll({ windowTypes: ['popup'] })).length);
+  expect(popups).toBe(1);
+});
+
+test('q closes the popup', async ({ context, sw, openTab }) => {
+  await openTab('Alpha');
+  const page = await openPopup(context, sw);
+  const closed = page.waitForEvent('close');
+  // The window closes between key down and key up.
+  await page.keyboard.press('q').catch(() => undefined);
+  await closed;
+});
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`screenshot (${scheme})`, async ({ context, sw, openTab }) => {
+    for (const t of ['Inbox (3) - Mail', 'foo/bar: Pull request #42', 'oil.nvim README', 'Vimium wiki', 'Release notes']) {
+      await openTab(t);
+    }
+    await group(sw, ['oil.nvim README', 'Vimium wiki'], 'Research', 'blue');
+    const page = await openPopup(context, sw);
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width: 760, height: 480 });
+    await keys(page, 'gg/Release<CR>>>');
+    await keys(page, 'Onews.ycombinator.com<Esc>');
+    await page.screenshot({ path: `test-results/screens/popup-${scheme}.png` });
+    await keys(page, ':w<CR>');
+    await page.screenshot({ path: `test-results/screens/confirm-${scheme}.png` });
+  });
+}

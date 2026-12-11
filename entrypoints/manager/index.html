@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>tabbuf</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <span class="brand">tabbuf</span>
+      <span id="summary" class="muted"></span>
+      <span id="flags"></span>
+      <span class="spacer"></span>
+      <span class="muted"><kbd>:w</kbd> apply · <kbd>⏎</kbd> go to tab · <kbd>q</kbd> close · <kbd>g?</kbd> help</span>
+    </header>
+    <main id="editor"></main>
+    <footer id="message" class="bar message" role="status" aria-live="polite"></footer>
+
+    <div id="confirm" class="overlay" hidden>
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title" tabindex="-1">
+        <h2 id="confirm-title">Apply these changes?</h2>
+        <div id="confirm-body" class="changes"></div>
+        <p class="keys"><kbd>y</kbd> / <kbd>⏎</kbd> apply · <kbd>n</kbd> / <kbd>Esc</kbd> back to the buffer</p>
+      </div>
+    </div>
+
+    <div id="help" class="overlay" hidden>
+      <div class="dialog help" role="dialog" aria-modal="true" aria-labelledby="help-title" tabindex="-1">
+        <h2 id="help-title">tabbuf</h2>
+        <p>Edit the buffer with Vim keys. Nothing changes until you write it with <kbd>:w</kbd>.</p>
+        <table>
+          <tbody>
+            <tr><td><kbd>dd</kbd>, <kbd>d</kbd> in visual mode</td><td>Close tabs</td></tr>
+            <tr><td><kbd>dd</kbd> + <kbd>p</kbd>, <kbd>:m</kbd></td><td>Move tabs</td></tr>
+            <tr><td><kbd>yy</kbd> + <kbd>p</kbd></td><td>Duplicate a tab</td></tr>
+            <tr><td><kbd>&gt;&gt;</kbd> under a header, <kbd>&lt;&lt;</kbd></td><td>Add to or remove from a group</td></tr>
+            <tr><td><code>## Name (color)</code></td><td>Group header: edit it to rename, recolour, or add <code>collapsed</code></td></tr>
+            <tr><td>New header + indented tabs</td><td>Create a group</td></tr>
+            <tr><td>New line with a URL</td><td>Open a tab</td></tr>
+            <tr><td><kbd>⏎</kbd></td><td>Go to the tab under the cursor</td></tr>
+            <tr><td><kbd>:w</kbd> · <kbd>:wq</kbd> · <kbd>:w!</kbd></td><td>Apply · apply and close · apply even if the window changed meanwhile</td></tr>
+            <tr><td><kbd>q</kbd> · <kbd>:q</kbd> · <kbd>:q!</kbd></td><td>Close · close · discard changes and close</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd> · <kbd>:e!</kbd></td><td>Reload from the browser · discard changes and reload</td></tr>
+          </tbody>
+        </table>
+        <p class="muted">Colours: grey, blue, red, yellow, green, pink, purple, cyan, orange. Tab titles cannot be edited; name a group instead.</p>
+        <p class="keys">Press any key to close</p>
+      </div>
+    </div>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

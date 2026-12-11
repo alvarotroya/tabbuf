@@ -1,0 +1,117 @@
+import { bufferText, expect, group, keys, layout, openPopup, tabs, test, triggerShortcut } from './fixtures';
+
+test('replacing every tab with URLs keeps the window', async ({ context, sw, openTab, site }) => {
+  await openTab('Alpha');
+  await openTab('Beta');
+  const page = await openPopup(context, sw);
+  // Also close the initial about:blank tab: every existing line goes.
+  await keys(page, `ggdGi${site.replace('http://', '')}/Delta<Esc>:w<CR>`);
+  await expect(page.locator('#confirm-body')).toContainText('Close (3)');
+  await page.keyboard.press('y');
+  await expect.poll(() => layout(sw)).toEqual(['Delta']);
+});
+
+test('closing every tab warns that the window closes', async ({ context, sw, openTab }) => {
+  await openTab('Alpha');
+  const page = await openPopup(context, sw);
+  await keys(page, 'ggdG:w<CR>');
+  await expect(page.locator('#confirm-body')).toContainText('the window closes too');
+  await page.keyboard.press('n');
+});
+
+test('writing is refused when the window was rearranged meanwhile; :w! forces', async ({ sw, openTab, openManager }) => {
+  await openTab('Alpha');
+  await openTab('Beta');
+  await group(sw, ['Alpha', 'Beta'], 'Orig');
+  const page = await openManager();
+  await keys(page, 'gg/Beta<CR>dd');
+  await sw.evaluate(async () => {
+    const [g] = await chrome.tabGroups.query({ title: 'Orig' });
+    await chrome.tabGroups.update(g!.id, { title: 'Renamed', color: 'red' });
+  });
+  await expect(page.locator('#flags')).toContainText('window changed');
+  await keys(page, ':w<CR>');
+  await expect(page.locator('#message')).toContainText('W11');
+  await keys(page, ':w!<CR>');
+  await page.keyboard.press('y');
+  await expect(page.locator('#message')).toContainText('Applied');
+  // Only the edit is applied; the rename made in Chrome stays.
+  expect(await layout(sw)).toEqual(['[Renamed] Alpha']);
+});
+
+test('tabs opened meanwhile keep their place during a reorder', async ({ sw, openTab, openManager }) => {
+  await openTab('Alpha');
+  await openTab('Beta');
+  const page = await openManager();
+  await keys(page, 'gg/Alpha<CR>ddp');
+  const late = await openTab('Late');
+  await sw.evaluate(async () => {
+    const [t] = await chrome.tabs.query({ title: 'Late' });
+    await chrome.tabs.update(t!.id!, { pinned: true });
+  });
+  await late.waitForTimeout(100);
+  await keys(page, ':w<CR>y');
+  await expect(page.locator('#message')).toContainText('Applied');
+  expect(await layout(sw)).toEqual(['Late', 'Beta', 'Alpha']);
+});
+
+test('a tab closed while the dialog is open does not stop the other closes', async ({ sw, openTab, openManager }) => {
+  await openTab('Alpha');
+  await openTab('Beta');
+  await openTab('Gamma');
+  const page = await openManager();
+  await keys(page, 'gg/Alpha<CR>3dd:w<CR>');
+  await expect(page.locator('#confirm')).toBeVisible();
+  await sw.evaluate(async () => {
+    const [t] = await chrome.tabs.query({ title: 'Beta' });
+    await chrome.tabs.remove(t!.id!);
+  });
+  await page.keyboard.press('y');
+  await expect(page.locator('#message')).toContainText('Applied');
+  expect(await layout(sw)).toEqual([]);
+});
+
+test('the cursor stays on a group header when the buffer refreshes', async ({ sw, openTab, openManager }) => {
+  await openTab('Alpha');
+  await openTab('Beta');
+  await group(sw, ['Beta'], 'Research');
+  const page = await openManager();
+  await keys(page, 'gg/Research<CR>');
+  await openTab('Late');
+  await expect.poll(async () => (await bufferText(page)).join()).toContain('Late');
+  await keys(page, 'cwFound<Esc>');
+  expect((await bufferText(page)).join()).toContain('## Found');
+});
+
+test('a tab titled with ## stays a tab', async ({ sw, openTab, openManager }) => {
+  await openTab('## Notes');
+  await openTab('Beta');
+  const page = await openManager();
+  await keys(page, 'gg/Beta<CR>dd:w<CR>y');
+  await expect(page.locator('#message')).toContainText('Applied 1 change');
+  expect(await layout(sw)).toEqual(['## Notes']);
+});
+
+test('the shortcut in another window keeps unsaved popup edits', async ({ context, sw, openTab }) => {
+  await openTab('Alpha');
+  const page = await openPopup(context, sw);
+  await keys(page, 'dd');
+  await sw.evaluate(async (url) => {
+    await chrome.windows.create({ url });
+  }, (await tabs(sw)).find((t) => t.title === 'Alpha')!.url.replace('Alpha', 'Other'));
+  await expect.poll(async () => (await tabs(sw)).some((t) => t.title === 'Other')).toBe(true);
+  await triggerShortcut(sw, 'Other');
+  await expect(page.locator('#message')).toContainText('Unsaved changes for the previous window');
+  await expect(page.locator('#flags')).toContainText('modified');
+});
+
+test('two quick opens create one popup', async ({ sw, openTab }) => {
+  await openTab('Alpha');
+  await sw.evaluate(async () => {
+    const [t] = await chrome.tabs.query({ title: 'Alpha' });
+    const open = (globalThis as any).openManager;
+    await Promise.all([open(t!.windowId), open(t!.windowId)]);
+  });
+  const popups = await sw.evaluate(async () => (await chrome.windows.getAll({ windowTypes: ['popup'] })).length);
+  expect(popups).toBe(1);
+});

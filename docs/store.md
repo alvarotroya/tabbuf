@@ -1,0 +1,50 @@
+# Chrome Web Store listing (draft)
+
+## Name
+
+tabbuf (working name; check for conflicts before submitting)
+
+## Summary (max 132 characters)
+
+Edit your tabs as a text buffer with Vim keys: delete, move, group and open tabs, then :w to apply.
+
+## Description
+
+tabbuf shows the tabs of your window as lines of text in a Vim editor.
+
+- Delete a line to close a tab.
+- Move lines to reorder tabs.
+- Indent lines under a header to group them; edit the header to rename or recolour the group.
+- Type a URL on a new line to open a tab; copy a line to duplicate one.
+
+Nothing changes until you write the buffer with :w. A dialog lists every change first.
+
+Open it with Alt+Shift+O, the toolbar icon, or a bookmark to its page. It works on every page, including chrome:// pages and the new-tab page, and does not interfere with Vimium.
+
+No data is collected or sent anywhere.
+
+## Category
+
+Workflow & Planning (or Tools)
+
+## Permission justifications
+
+| Permission | Why |
+|---|---|
+| `tabs` | Read tab titles and addresses to show them in the editor; close, move, open and duplicate tabs when the user confirms. |
+| `tabGroups` | Show, create, rename, recolour and collapse tab groups. |
+| `favicon` | Show each tab's icon next to its title. |
+| `storage` | Remember the editor popup's window in session storage so the shortcut focuses it instead of opening a second one. |
+
+No host permissions, no content scripts, no remote code.
+
+## Single purpose
+
+Managing the tabs and tab groups of a browser window with a keyboard-driven text editor.
+
+## Assets still needed
+
+- 128×128 icon: `public/icon/128.png` (done)
+- At least one 1280×800 screenshot
+- Optional 440×280 promotional tile
+- Privacy policy URL: host `PRIVACY.md` somewhere public
