@@ -1,0 +1,159 @@
+/*
+ * tabbuf themes. Every colour and size the editor uses is a variable below; override any
+ * of them (or any rule) in Settings → Custom CSS, for example:
+ *
+ *   :root { --tb-line-height: 2.2; --tb-max-width: 1000px; --tb-accent: hotpink; }
+ */
+
+:root {
+  --tb-font: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+  --tb-font-size: 14px;
+  /* Line height of buffer lines, as a multiple of the font size. */
+  --tb-line-height: 2;
+  /* Width of the centred editor column. */
+  --tb-max-width: 920px;
+  --tb-radius: 8px;
+}
+
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+  --tb-bg: #fbfbfa;
+  --tb-surface: #ffffff;
+  --tb-fg: #24292f;
+  --tb-muted: #6e7781;
+  --tb-border: #e4e8ec;
+  --tb-accent: #0969da;
+  --tb-header: #24292f;
+  --tb-cursor: #0969da;
+  --tb-selection: #b6d7ff;
+  --tb-active-line: rgb(9 105 218 / 0.07);
+  --tb-search: rgb(249 171 0 / 0.35);
+  --tb-error: #cf222e;
+  --tb-error-bg: #ffebe9;
+  --tb-new: #1a7f37;
+  --tb-dup: #bc4c00;
+  --tb-overlay: rgb(0 0 0 / 0.35);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --tb-bg: #16181d;
+  --tb-surface: #1d2027;
+  --tb-fg: #d6dbe1;
+  --tb-muted: #7d8590;
+  --tb-border: #2a2e36;
+  --tb-accent: #58a6ff;
+  --tb-header: #e6edf3;
+  --tb-cursor: #58a6ff;
+  --tb-selection: #264f78;
+  --tb-active-line: rgb(88 166 255 / 0.08);
+  --tb-search: rgb(249 171 0 / 0.3);
+  --tb-error: #ff7b72;
+  --tb-error-bg: #3c1618;
+  --tb-new: #56d364;
+  --tb-dup: #f0883e;
+  --tb-overlay: rgb(0 0 0 / 0.55);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    color-scheme: dark;
+    --tb-bg: #16181d;
+    --tb-surface: #1d2027;
+    --tb-fg: #d6dbe1;
+    --tb-muted: #7d8590;
+    --tb-border: #2a2e36;
+    --tb-accent: #58a6ff;
+    --tb-header: #e6edf3;
+    --tb-cursor: #58a6ff;
+    --tb-selection: #264f78;
+    --tb-active-line: rgb(88 166 255 / 0.08);
+    --tb-search: rgb(249 171 0 / 0.3);
+    --tb-error: #ff7b72;
+    --tb-error-bg: #3c1618;
+    --tb-new: #56d364;
+    --tb-dup: #f0883e;
+    --tb-overlay: rgb(0 0 0 / 0.55);
+  }
+}
+
+:root[data-theme='gruvbox'] {
+  color-scheme: dark;
+  --tb-bg: #282828;
+  --tb-surface: #32302f;
+  --tb-fg: #ebdbb2;
+  --tb-muted: #928374;
+  --tb-border: #3c3836;
+  --tb-accent: #83a598;
+  --tb-header: #fabd2f;
+  --tb-cursor: #fe8019;
+  --tb-selection: #504945;
+  --tb-active-line: rgb(235 219 178 / 0.06);
+  --tb-search: rgb(250 189 47 / 0.3);
+  --tb-error: #fb4934;
+  --tb-error-bg: #442321;
+  --tb-new: #b8bb26;
+  --tb-dup: #fe8019;
+  --tb-overlay: rgb(0 0 0 / 0.55);
+}
+
+:root[data-theme='nord'] {
+  color-scheme: dark;
+  --tb-bg: #2e3440;
+  --tb-surface: #343b48;
+  --tb-fg: #d8dee9;
+  --tb-muted: #8590a6;
+  --tb-border: #3b4252;
+  --tb-accent: #88c0d0;
+  --tb-header: #81a1c1;
+  --tb-cursor: #88c0d0;
+  --tb-selection: #434c5e;
+  --tb-active-line: rgb(136 192 208 / 0.07);
+  --tb-search: rgb(235 203 139 / 0.3);
+  --tb-error: #bf616a;
+  --tb-error-bg: #45343d;
+  --tb-new: #a3be8c;
+  --tb-dup: #d08770;
+  --tb-overlay: rgb(0 0 0 / 0.5);
+}
+
+:root[data-theme='catppuccin'] {
+  color-scheme: dark;
+  --tb-bg: #1e1e2e;
+  --tb-surface: #252537;
+  --tb-fg: #cdd6f4;
+  --tb-muted: #7f849c;
+  --tb-border: #313244;
+  --tb-accent: #89b4fa;
+  --tb-header: #cba6f7;
+  --tb-cursor: #f5e0dc;
+  --tb-selection: #45475a;
+  --tb-active-line: rgb(137 180 250 / 0.07);
+  --tb-search: rgb(249 226 175 / 0.25);
+  --tb-error: #f38ba8;
+  --tb-error-bg: #3e2637;
+  --tb-new: #a6e3a1;
+  --tb-dup: #fab387;
+  --tb-overlay: rgb(0 0 0 / 0.55);
+}
+
+:root[data-theme='solarized-light'] {
+  color-scheme: light;
+  --tb-bg: #fdf6e3;
+  --tb-surface: #fffbef;
+  --tb-fg: #586e75;
+  --tb-muted: #93a1a1;
+  --tb-border: #eee8d5;
+  --tb-accent: #268bd2;
+  --tb-header: #b58900;
+  --tb-cursor: #268bd2;
+  --tb-selection: #e6dfc8;
+  --tb-active-line: rgb(38 139 210 / 0.06);
+  --tb-search: rgb(181 137 0 / 0.25);
+  --tb-error: #dc322f;
+  --tb-error-bg: #f8e3d8;
+  --tb-new: #859900;
+  --tb-dup: #cb4b16;
+  --tb-overlay: rgb(0 0 0 / 0.3);
+}

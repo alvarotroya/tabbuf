@@ -19,13 +19,21 @@ Edit the tabs of a browser window as a text buffer with Vim keys, then write the
 
 ## How it opens
 
-| Way | Target window |
+| Way | Result |
 |---|---|
-| Keyboard shortcut (default `Alt+Shift+O`, changeable in `chrome://extensions/shortcuts`) | The window that was focused |
-| Toolbar icon | The window the icon was clicked in |
-| URL `chrome-extension://<extension id>/manager.html` (bookmarkable) | The window the page is open in; the page's own tab is listed as "this page" |
+| Keyboard shortcut (default `Alt+Shift+O`, changeable in `chrome://extensions/shortcuts`) | Tab mode: opens the window's editor tab, or switches to it; in the editor it closes it. Popup mode: a floating popup for the focused window |
+| Toolbar icon | Same as the shortcut |
+| URL `chrome-extension://<extension id>/manager.html` (bookmarkable) | An editor for the window the page is open in |
 
-The shortcut and the icon open a small floating popup window. If a popup is already open, it is focused and reloaded for the new target window. Chrome's global shortcuts take priority over page keys, and Vimium does not run inside extension pages, so the two do not conflict.
+Tab mode is the default; popup mode is a setting. In tab mode the editor tab is created at the end of the window (so it never joins a group) and is not listed in the buffer. It remembers the tab it was opened from: the cursor starts there, and `q` returns there. `Enter` switches to the tab under the cursor and closes the editor.
+
+In popup mode, if a popup is already open, it is focused and switches to the new window unless it has unsaved changes. The popup closes when it loses focus, unless it has unsaved changes.
+
+Chrome's global shortcuts take priority over page keys, and Vimium does not run inside extension pages, so the two do not conflict.
+
+## Settings and themes
+
+Stored in `chrome.storage.local`: open in tab or popup, theme, custom CSS. All colours and sizes are CSS variables (`--tb-*`, defined in `src/styles/themes.css`); themes set them per `data-theme` on the root element, and the custom CSS is a `<style>` element applied after the theme. Open editors update live when settings change.
 
 ## Buffer format
 
@@ -93,6 +101,16 @@ All of Vim's editing keys work through the CodeMirror Vim mode (counts, text obj
 | `:e!` | Discard changes and reload |
 | `g?` | Help |
 
+## Commands that rewrite the buffer
+
+These change only the text; the usual `:w` applies them. Each is one undo step.
+
+- `:sort[!] [title|url|domain]`: sorts runs of tab lines with the same indentation between headers, blank lines and pinned tabs, so no tab changes group. Case-insensitive, numbers in natural order. With a range, only those lines.
+- `:groupby domain`: ungrouped, unpinned tabs on http(s) pages are grouped by host (without `www.`). A domain needs two tabs, or a group of that name already in the buffer, which then gets the tabs. A new group is placed at its first tab; Chrome picks its colour.
+- `:dedup`: of tab lines whose URL (without fragment) repeats, keeps the pinned one, else the active one, else the first. With a range, only duplicates within it.
+
+Tabs whose URL appears on more than one line are marked `dup ×N`; the mark updates as you edit.
+
 ## Changes made outside the buffer
 
 The extension watches tab events. When the buffer has no unsaved changes, it is re-rendered (keeping the cursor on the same tab). When it has unsaved changes, the status line shows that the window has changed, and `:w` refuses with `W11` if tabs were reordered, pinned or regrouped, or groups renamed, recoloured or collapsed; `:e!` reloads and `:w!` applies anyway. Tabs opened or closed meanwhile do not block a write: closed ones are skipped and reported, new ones keep their place. A re-render clears undo history, since undo across it would edit the wrong lines.
@@ -122,7 +140,7 @@ entrypoints/
   manager/            the editor page (CodeMirror 6 + @replit/codemirror-vim)
 ```
 
-Permissions: `tabs`, `tabGroups`, `favicon`, `storage` (session storage for the popup's window ID). No host permissions, no content scripts, no network access.
+Permissions: `tabs`, `tabGroups`, `favicon`, `storage` (settings, and the popup's window ID in session storage). No host permissions, no content scripts, no network access.
 
 ## Testing
 

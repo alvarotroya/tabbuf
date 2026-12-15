@@ -8,4 +8,5 @@ export interface PopupInfo {
   target: number;
 }
 
-export type PopupMessage = { type: 'toggle' } | { type: 'retarget'; target: number };
+/** Messages from the background script to an editor page. */
+export type PopupMessage = { type: 'toggle' } | { type: 'retarget'; target: number } | { type: 'from'; tabId: number };

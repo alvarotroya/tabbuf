@@ -1,4 +1,4 @@
-import { bufferText, expect, group, keys, layout, openPopup, tabs, test, triggerShortcut } from './fixtures';
+import { bufferText, expect, group, keys, layout, openPopup, setSettings, tabs, test, triggerShortcut } from './fixtures';
 
 test('replacing every tab with URLs keeps the window', async ({ context, sw, openTab, site }) => {
   await openTab('Alpha');
@@ -106,6 +106,7 @@ test('the shortcut in another window keeps unsaved popup edits', async ({ contex
 });
 
 test('two quick opens create one popup', async ({ sw, openTab }) => {
+  await setSettings(sw, { openIn: 'popup' });
   await openTab('Alpha');
   await sw.evaluate(async () => {
     const [t] = await chrome.tabs.query({ title: 'Alpha' });

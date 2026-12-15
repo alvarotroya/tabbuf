@@ -25,9 +25,27 @@ Then open `chrome://extensions`, turn on Developer mode, choose **Load unpacked*
 
 - Shortcut `Alt+Shift+O` (Option+Shift+O on macOS). Change it in `chrome://extensions/shortcuts`.
 - The toolbar icon.
-- The page `chrome-extension://<extension id>/manager.html`, which you can bookmark. Opened this way it edits the window it is in, and lists itself as "this page".
+- The page `chrome-extension://<extension id>/manager.html`, which you can bookmark.
 
-The shortcut and icon open a floating popup. It closes when it loses focus, unless it has unsaved changes.
+By default the editor opens as a tab at the end of the current window, with the cursor on the tab you came from. Pressing the shortcut again (or `q`) closes it and takes you back; `Enter` closes it and switches to the tab under the cursor. There is one editor tab per window. In the settings you can switch to a floating popup window instead.
+
+## Settings and themes
+
+Open the settings with `:options` or from `chrome://extensions`. They have:
+
+- tab or popup mode;
+- themes: system light/dark, light, dark, Gruvbox dark, Nord, Catppuccin Mocha, Solarized light;
+- custom CSS, applied after the theme. Every colour and size is a CSS variable you can override, for example:
+
+```css
+:root {
+  --tb-line-height: 2.2;
+  --tb-max-width: 1000px;
+  --tb-font: 'Iosevka', monospace;
+}
+```
+
+The variables are listed on the settings page and in [src/styles/themes.css](src/styles/themes.css).
 
 ## Keys
 
@@ -44,6 +62,14 @@ All Vim editing works: counts, text objects, registers, visual mode, `.`, undo. 
 | `Ctrl-L` | Reload from the browser |
 | `:e!` | Discard changes and reload |
 | `g?` | Help |
+| `:sort`, `:sort!` | Sort tabs by title, or in reverse; `:sort url` and `:sort domain` sort by those. With a range (`:'<,'>sort` from visual mode) only those lines |
+| `:groupby domain` | Put ungrouped tabs that share a domain into one group per domain |
+| `:dedup` | Delete duplicate tab lines, keeping the pinned tab, else the active one, else the first. Works on a range too |
+| `:options` | Open the settings |
+
+`:sort`, `:groupby` and `:dedup` only rewrite the buffer, so you can check or undo the result; `:w` applies it. Sorting keeps tabs in their group and leaves pinned tabs at the top.
+
+Tabs whose URL (ignoring the `#fragment`) appears on more than one line are marked `dup ×N`.
 
 `q` closes the buffer, so it is not available for recording macros.
 

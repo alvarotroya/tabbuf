@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="manifest.open_in_tab" content="true" />
+    <title>tabbuf settings</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>tabbuf settings</h1>
+      <p class="muted">Changes apply right away, including to open editors.</p>
+
+      <section>
+        <h2>Open the editor in</h2>
+        <label class="choice"><input type="radio" name="openIn" value="tab" /> A tab in the current window</label>
+        <label class="choice"><input type="radio" name="openIn" value="popup" /> A floating popup window</label>
+        <p class="muted">
+          Shortcut: <kbd id="shortcut">Alt+Shift+O</kbd> ·
+          <a href="#" id="shortcuts-link">change it in Chrome's shortcut settings</a>
+        </p>
+      </section>
+
+      <section>
+        <h2>Theme</h2>
+        <div id="themes" class="themes" role="radiogroup" aria-label="Theme"></div>
+      </section>
+
+      <section>
+        <h2>Custom CSS</h2>
+        <p class="muted">
+          Applied after the theme. Override the variables below or any rule; the editor lines are
+          <code>.cm-line</code>, group headers <code>.tb-header</code>, URLs <code>.tb-url</code>, duplicate marks
+          <code>.tb-dup</code>.
+        </p>
+        <textarea id="css" spellcheck="false" rows="12" placeholder=":root {
+  --tb-line-height: 2.2;
+  --tb-max-width: 1000px;
+  --tb-font: 'Iosevka', monospace;
+  --tb-accent: hotpink;
+}"></textarea>
+        <div class="row">
+          <button id="save">Save CSS</button>
+          <button id="reset" class="secondary">Clear</button>
+          <span id="status" class="muted" role="status"></span>
+        </div>
+        <details>
+          <summary>Variables</summary>
+          <table id="vars"></table>
+        </details>
+      </section>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -17,6 +17,8 @@ tabbuf shows the tabs of your window as lines of text in a Vim editor.
 - Indent lines under a header to group them; edit the header to rename or recolour the group.
 - Type a URL on a new line to open a tab; copy a line to duplicate one.
 
+Sort tabs with :sort, group them by site with :groupby domain, and spot and remove duplicates with :dedup.
+
 Nothing changes until you write the buffer with :w. A dialog lists every change first.
 
 Open it with Alt+Shift+O, the toolbar icon, or a bookmark to its page. It works on every page, including chrome:// pages and the new-tab page, and does not interfere with Vimium.
@@ -34,7 +36,7 @@ Workflow & Planning (or Tools)
 | `tabs` | Read tab titles and addresses to show them in the editor; close, move, open and duplicate tabs when the user confirms. |
 | `tabGroups` | Show, create, rename, recolour and collapse tab groups. |
 | `favicon` | Show each tab's icon next to its title. |
-| `storage` | Remember the editor popup's window in session storage so the shortcut focuses it instead of opening a second one. |
+| `storage` | Save the user's settings (tab or popup, theme, custom CSS) and remember the popup window so the shortcut focuses it instead of opening a second one. |
 
 No host permissions, no content scripts, no remote code.
 
@@ -45,6 +47,6 @@ Managing the tabs and tab groups of a browser window with a keyboard-driven text
 ## Assets still needed
 
 - 128×128 icon: `public/icon/128.png` (done)
-- At least one 1280×800 screenshot
+- At least one 1280×800 screenshot (the end-to-end tests write candidates to `test-results/screens/tab-*.png`)
 - Optional 440×280 promotional tile
 - Privacy policy URL: host `PRIVACY.md` somewhere public

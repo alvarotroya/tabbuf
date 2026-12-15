@@ -1,0 +1,193 @@
+@import '../../src/styles/themes.css';
+
+body {
+  margin: 0;
+  background: var(--tb-bg);
+  color: var(--tb-fg);
+  font: 14px / 1.6 system-ui, sans-serif;
+}
+
+html:not([data-theme]) body {
+  visibility: hidden;
+}
+
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 40px 24px 80px;
+}
+
+h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
+}
+
+h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+
+section {
+  margin-top: 28px;
+  padding: 20px;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius);
+  background: var(--tb-surface);
+}
+
+.muted {
+  color: var(--tb-muted);
+}
+
+a {
+  color: var(--tb-accent);
+}
+
+code,
+kbd,
+textarea {
+  font-family: var(--tb-font);
+  font-size: 12.5px;
+}
+
+kbd {
+  padding: 0 4px;
+  border: 1px solid var(--tb-border);
+  border-radius: 4px;
+}
+
+.choice {
+  display: block;
+  margin: 6px 0;
+}
+
+.themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+
+.theme {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--tb-border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.theme:has(input:checked) {
+  border-color: var(--tb-accent);
+  box-shadow: 0 0 0 1px var(--tb-accent);
+}
+
+.theme input {
+  position: absolute;
+  opacity: 0;
+}
+
+.theme:has(input:focus-visible) {
+  outline: 2px solid var(--tb-accent);
+}
+
+.swatch {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--tb-border);
+  border-radius: 4px;
+}
+
+.swatch i {
+  width: 12px;
+  height: 22px;
+}
+
+/* Swatch colours: background, text, accent, header. */
+[data-preview='system'] i:nth-child(1) { background: linear-gradient(135deg, #fbfbfa 50%, #16181d 50%); }
+[data-preview='system'] i:nth-child(2) { background: #6e7781; }
+[data-preview='system'] i:nth-child(3) { background: #0969da; }
+[data-preview='system'] i:nth-child(4) { background: #58a6ff; }
+[data-preview='light'] i:nth-child(1) { background: #fbfbfa; }
+[data-preview='light'] i:nth-child(2) { background: #24292f; }
+[data-preview='light'] i:nth-child(3) { background: #0969da; }
+[data-preview='light'] i:nth-child(4) { background: #1a7f37; }
+[data-preview='dark'] i:nth-child(1) { background: #16181d; }
+[data-preview='dark'] i:nth-child(2) { background: #d6dbe1; }
+[data-preview='dark'] i:nth-child(3) { background: #58a6ff; }
+[data-preview='dark'] i:nth-child(4) { background: #56d364; }
+[data-preview='gruvbox'] i:nth-child(1) { background: #282828; }
+[data-preview='gruvbox'] i:nth-child(2) { background: #ebdbb2; }
+[data-preview='gruvbox'] i:nth-child(3) { background: #83a598; }
+[data-preview='gruvbox'] i:nth-child(4) { background: #fabd2f; }
+[data-preview='nord'] i:nth-child(1) { background: #2e3440; }
+[data-preview='nord'] i:nth-child(2) { background: #d8dee9; }
+[data-preview='nord'] i:nth-child(3) { background: #88c0d0; }
+[data-preview='nord'] i:nth-child(4) { background: #81a1c1; }
+[data-preview='catppuccin'] i:nth-child(1) { background: #1e1e2e; }
+[data-preview='catppuccin'] i:nth-child(2) { background: #cdd6f4; }
+[data-preview='catppuccin'] i:nth-child(3) { background: #89b4fa; }
+[data-preview='catppuccin'] i:nth-child(4) { background: #cba6f7; }
+[data-preview='solarized-light'] i:nth-child(1) { background: #fdf6e3; }
+[data-preview='solarized-light'] i:nth-child(2) { background: #586e75; }
+[data-preview='solarized-light'] i:nth-child(3) { background: #268bd2; }
+[data-preview='solarized-light'] i:nth-child(4) { background: #b58900; }
+
+textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--tb-border);
+  border-radius: 6px;
+  background: var(--tb-bg);
+  color: var(--tb-fg);
+  resize: vertical;
+}
+
+textarea:focus {
+  outline: 2px solid var(--tb-accent);
+  outline-offset: -1px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+}
+
+button {
+  padding: 6px 14px;
+  border: 1px solid var(--tb-accent);
+  border-radius: 6px;
+  background: var(--tb-accent);
+  color: var(--tb-bg);
+  font: inherit;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: transparent;
+  color: var(--tb-fg);
+  border-color: var(--tb-border);
+}
+
+details {
+  margin-top: 8px;
+}
+
+summary {
+  cursor: pointer;
+  color: var(--tb-accent);
+}
+
+table {
+  margin-top: 8px;
+  border-collapse: collapse;
+}
+
+td {
+  padding: 3px 16px 3px 0;
+  vertical-align: top;
+}

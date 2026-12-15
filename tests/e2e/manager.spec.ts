@@ -18,7 +18,7 @@ async function write(page: Page) {
   await expect(page.locator('#message')).toContainText('Applied');
 }
 
-test('renders tabs, groups and the manager itself', async ({ sw, openTab, openManager }) => {
+test('renders tabs and groups, without the editor itself', async ({ sw, openTab, openManager }) => {
   await setup(openTab, ['Alpha', 'Beta', 'Gamma']);
   await group(sw, ['Beta', 'Gamma'], 'Research');
   const page = await openManager();
@@ -29,9 +29,8 @@ test('renders tabs, groups and the manager itself', async ({ sw, openTab, openMa
     '## Research (blue)',
     expect.stringMatching(/^\s*Beta/),
     expect.stringMatching(/^\s*Gamma/),
-    expect.stringMatching(/^tabbuf.*this page/),
   ]);
-  await expect(page.locator('#summary')).toHaveText('5 tabs, 1 group');
+  await expect(page.locator('#summary')).toHaveText('4 tabs, 1 group');
 });
 
 test('dd closes a tab after confirmation', async ({ sw, openTab, openManager }) => {
@@ -141,7 +140,9 @@ test('Enter switches to the tab under the cursor', async ({ sw, openTab, openMan
   await setup(openTab, ['Alpha', 'Beta']);
   const page = await openManager();
   await goTo(page, 'Alpha');
-  await keys(page, '<CR>');
+  const closed = page.waitForEvent('close');
+  await page.keyboard.press('Enter').catch(() => undefined);
+  await closed;
   await expect
     .poll(async () => (await sw.evaluate(() => chrome.tabs.query({ active: true })))[0]?.title)
     .toBe('Alpha');

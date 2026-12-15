@@ -1,4 +1,5 @@
 import { POPUP_KEY, type PopupInfo } from '../src/browser/popup';
+import { loadSettings } from '../src/settings';
 
 const WIDTH = 760;
 const HEIGHT = 540;
@@ -56,6 +57,11 @@ async function openNow(fromWindowId: number | undefined) {
   const target = fromWindowId ?? (await chrome.windows.getLastFocused({ windowTypes: ['normal'] })).id;
   if (target === undefined) return;
 
+  if ((await loadSettings()).openIn === 'tab') {
+    await openTab(target);
+    return;
+  }
+
   if (popup) {
     await chrome.windows.update(popup.windowId, { focused: true });
     const tabId = await popupTab(popup);
@@ -79,4 +85,29 @@ async function openNow(fromWindowId: number | undefined) {
   if (created?.id !== undefined) {
     await chrome.storage.session.set({ [POPUP_KEY]: { windowId: created.id, target } satisfies PopupInfo });
   }
+}
+
+/**
+ * Tab mode: one editor tab per window. The shortcut opens it (at the end of the window,
+ * so it never joins a group), switches to it, or closes it when it is already in front.
+ */
+async function openTab(windowId: number) {
+  const base = chrome.runtime.getURL('/manager.html');
+  const tabs = await chrome.tabs.query({ windowId });
+  const editor = tabs.find((t) => t.url?.startsWith(base) && !t.url.includes('window='));
+  const active = tabs.find((t) => t.active);
+
+  if (editor?.id !== undefined && editor.active) {
+    await chrome.tabs.sendMessage(editor.id, { type: 'toggle' }).catch(() => undefined);
+    return;
+  }
+  if (editor?.id !== undefined) {
+    // Remember where to return to on q.
+    if (active?.id !== undefined) await chrome.tabs.sendMessage(editor.id, { type: 'from', tabId: active.id }).catch(() => undefined);
+    await chrome.tabs.update(editor.id, { active: true });
+    await chrome.windows.update(windowId, { focused: true });
+    return;
+  }
+  const from = active?.id !== undefined ? `?from=${active.id}` : '';
+  await chrome.tabs.create({ windowId, url: `${base}${from}`, active: true });
 }

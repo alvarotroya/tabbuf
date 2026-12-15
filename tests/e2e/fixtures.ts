@@ -137,6 +137,7 @@ export async function bufferText(page: Page): Promise<string[]> {
 
 /** Opens the popup through the background script, as the shortcut does. */
 export async function openPopup(context: BrowserContext, sw: Worker, fromTitle?: string): Promise<Page> {
+  await setSettings(sw, { openIn: 'popup' });
   const opened = context.waitForEvent('page', (p) => p.url().includes('manager.html?window='));
   await triggerShortcut(sw, fromTitle);
   const page = await opened;
@@ -151,4 +152,21 @@ export async function triggerShortcut(sw: Worker, fromTitle?: string) {
     const tabs = await chrome.tabs.query(title ? { title } : { url: 'http://127.0.0.1/*' });
     await (globalThis as any).openManager(tabs[0]!.windowId);
   }, fromTitle);
+}
+
+export async function setSettings(sw: Worker, settings: Record<string, unknown>) {
+  await sw.evaluate(async (changes) => {
+    const current = (await chrome.storage.local.get('settings')).settings ?? {};
+    await chrome.storage.local.set({ settings: { ...current, ...changes } });
+  }, settings);
+}
+
+/** Opens the editor the way the shortcut does in tab mode, from the tab with the given title. */
+export async function openEditorTab(context: BrowserContext, sw: Worker, fromTitle?: string): Promise<Page> {
+  const opened = context.waitForEvent('page', (p) => p.url().includes('manager.html'));
+  await triggerShortcut(sw, fromTitle);
+  const page = await opened;
+  await page.locator('.cm-content').waitFor();
+  await page.waitForFunction(() => document.querySelector('.cm-content')?.textContent !== '');
+  return page;
 }

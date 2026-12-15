@@ -9,6 +9,8 @@ import type { LineError, WindowState } from '../../src/core/types';
 import { applyPlan } from '../../src/browser/apply';
 import { POPUP_KEY, type PopupInfo, type PopupMessage } from '../../src/browser/popup';
 import { readWindow } from '../../src/browser/state';
+import { dedupLines, groupByDomain, sortLines, type Lookup, type SortKey } from '../../src/core/transforms';
+import { applyLook, loadSettings, onSettingsChanged } from '../../src/settings';
 import { bufferExtensions, setContext, type DecorationContext } from './decorations';
 
 const params = new URLSearchParams(location.search);
@@ -32,6 +34,8 @@ let busy = false;
 let stale = false;
 let closing = false;
 let popupWindowId: number | undefined;
+/** Tab mode: the tab to return to when the editor closes. */
+let fromTabId = Number(params.get('from')) || undefined;
 
 function isModified(): boolean {
   return view.state.doc.toString() !== rendered.text;
@@ -125,13 +129,19 @@ function createState(text: string, cursor: number): EditorState {
   });
 }
 
+/** The target window without the editor's own tab, which is not part of the buffer. */
+async function readTarget(): Promise<WindowState> {
+  const state = await readWindow(windowId);
+  return selfTabId === undefined ? state : { ...state, tabs: state.tabs.filter((t) => t.id !== selfTabId) };
+}
+
 /**
  * Re-read the window and show it. When the text changes the editor starts a new state,
  * which clears undo: undoing across a re-render would edit the wrong lines.
  */
 async function reload({ fresh = false, keepTab }: { fresh?: boolean; keepTab?: number } = {}) {
   const docBefore = view?.state.doc;
-  const next = await readWindow(windowId);
+  const next = await readTarget();
   if (!fresh && view && view.state.doc !== docBefore) {
     // The user edited while the window was being read; keep their edit.
     stale = true;
@@ -142,7 +152,7 @@ async function reload({ fresh = false, keepTab }: { fresh?: boolean; keepTab?: n
   if (keepTab !== undefined) at = { ref: { kind: 'tab', id: keepTab }, line: 0 };
   else if (view) at = cursorRef();
   else {
-    const active = next.tabs.find((t) => t.active)?.id;
+    const active = fromTabId ?? next.tabs.find((t) => t.active)?.id;
     at = { ref: active === undefined ? undefined : { kind: 'tab', id: active }, line: 0 };
   }
   base = next;
@@ -232,7 +242,7 @@ async function write(force = false): Promise<boolean> {
   try {
     let current: WindowState;
     try {
-      current = await readWindow(windowId);
+      current = await readTarget();
     } catch {
       showMessage('The window was closed', 'error');
       return false;
@@ -280,7 +290,13 @@ function close(force = false): void {
   }
   closing = true;
   if (isPopup) window.close();
-  else showMessage('Close this tab with Ctrl/Cmd-W');
+  else void closeTab();
+}
+
+/** Tab mode: go back to the tab the editor was opened from, then close the editor. */
+async function closeTab(goTo = fromTabId) {
+  if (goTo !== undefined) await chrome.tabs.update(goTo, { active: true }).catch(() => undefined);
+  if (selfTabId !== undefined) await chrome.tabs.remove(selfTabId);
 }
 
 async function goToTab() {
@@ -289,7 +305,9 @@ async function goToTab() {
   try {
     await chrome.tabs.update(id, { active: true });
     await chrome.windows.update(windowId, { focused: true });
+    closing = true;
     if (isPopup) window.close();
+    else await closeTab(id);
   } catch {
     showMessage('That tab no longer exists. Ctrl-L to reload', 'error');
   }
@@ -313,6 +331,31 @@ function showHelp() {
   void modal(helpEl, () => true);
 }
 
+const lookup: Lookup = (id) => {
+  const tab = base.tabs.find((t) => t.id === id);
+  return tab && { url: tab.url, pinned: tab.pinned, active: fromTabId !== undefined ? id === fromTabId : tab.active };
+};
+
+/** The line range of an Ex command, 0-based; the whole buffer when none was given. */
+function range(p: { line?: number; lineEnd?: number }): [number, number | undefined] {
+  if (p.line === undefined) return [0, undefined];
+  return [p.line, p.lineEnd ?? p.line];
+}
+
+/** Replace the buffer with a rewritten version as one undoable edit, keeping the cursor on its line. */
+function rewrite(fn: (lines: string[]) => { lines: string[]; message: string }) {
+  const before = view.state.doc.toString();
+  const { lines, message } = fn(before.split('\n'));
+  const text = lines.join('\n');
+  if (text !== before) {
+    const at = cursorRef();
+    view.dispatch({ changes: { from: 0, to: before.length, insert: text } });
+    const index = at.ref ? lines.findIndex((l) => new RegExp(`^\\s*\\/${at.ref!.kind === 'group' ? 'g' : ''}${at.ref!.id} `).test(l)) : -1;
+    view.dispatch({ selection: EditorSelection.cursor(cursorAt(view.state.doc, index === -1 ? Math.min(at.line, lines.length - 1) : index, at.col)) });
+  }
+  if (message) showMessage(message);
+}
+
 function defineVimCommands() {
   const bang = (p: { input: string; argString?: string }) => p.input.includes('!') || !!p.argString?.includes('!');
   Vim.defineEx('write', 'w', (_cm, p) => void write(bang(p)));
@@ -324,6 +367,35 @@ function defineVimCommands() {
       showMessage('E37: No write since last change (add ! to override)', 'error');
     } else void reload({ fresh: true }).then(() => showMessage('Reloaded'));
   });
+  Vim.defineEx('sort', 'sor', (_cm, p) => {
+    const args = (p.argString ?? '').replace('!', ' ').trim().toLowerCase();
+    const key: SortKey | undefined = args === '' ? 'title' : (['title', 'url', 'domain'] as const).find((k) => k === args);
+    if (!key) return showMessage('Usage: :sort[!] [title|url|domain]', 'error');
+    const [from, to] = range(p);
+    rewrite((lines) => ({ lines: sortLines(lines, from, to ?? lines.length - 1, { key, reverse: bang(p) }, lookup), message: '' }));
+  });
+  Vim.defineEx('groupby', 'groupb', (_cm, p) => {
+    const what = (p.argString ?? '').trim().toLowerCase() || 'domain';
+    if (what !== 'domain') return showMessage('Usage: :groupby domain', 'error');
+    rewrite((lines) => {
+      const r = groupByDomain(lines, lookup);
+      return {
+        lines: r.lines,
+        message: r.groups ? `${r.groups} domain group${r.groups === 1 ? '' : 's'}. :w to apply` : 'No domain has more than one ungrouped tab',
+      };
+    });
+  });
+  Vim.defineEx('dedup', 'ded', (_cm, p) => {
+    const [from, to] = range(p);
+    rewrite((lines) => {
+      const r = dedupLines(lines, from, to ?? lines.length - 1, lookup);
+      return {
+        lines: r.lines,
+        message: r.removed ? `Removed ${r.removed} duplicate${r.removed === 1 ? '' : 's'}. :w to close them` : 'No duplicates',
+      };
+    });
+  });
+  Vim.defineEx('options', 'opt', () => void chrome.runtime.openOptionsPage());
   Vim.defineAction('tbGoToTab', () => void goToTab());
   Vim.defineAction('tbClose', () => close());
   Vim.defineAction('tbHelp', () => showHelp());
@@ -370,6 +442,8 @@ function watchWindow() {
 }
 
 async function main() {
+  applyLook(await loadSettings());
+  onSettingsChanged((settings) => applyLook(settings));
   const self = await chrome.tabs.getCurrent();
   windowId = Number(params.get('window')) || self?.windowId || (await chrome.windows.getCurrent()).id!;
   selfTabId = self?.windowId === windowId ? self.id : undefined;
@@ -379,12 +453,11 @@ async function main() {
   view.focus();
   watchWindow();
 
-  if (isPopup) {
-    chrome.runtime.onMessage.addListener((msg: PopupMessage) => {
-      if (msg.type === 'toggle') close();
-      if (msg.type === 'retarget') retarget(msg.target);
-    });
-  }
+  chrome.runtime.onMessage.addListener((msg: PopupMessage) => {
+    if (msg.type === 'toggle') close();
+    if (msg.type === 'retarget' && isPopup) retarget(msg.target);
+    if (msg.type === 'from') fromTabId = msg.tabId;
+  });
   if (isPopup) {
     window.addEventListener('blur', () => {
       setTimeout(() => {

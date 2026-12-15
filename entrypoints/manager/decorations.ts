@@ -1,5 +1,6 @@
 import { EditorSelection, EditorState, RangeSetBuilder, StateEffect, StateField, type Extension, type Text } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { duplicateKey } from '../../src/core/transforms';
 import type { GroupState, LineError, TabState } from '../../src/core/types';
 
 /** What the decorations need to know about the window. */
@@ -126,6 +127,18 @@ function build(doc: Text, ctx: DecorationContext): DecorationSet {
   const errorsByLine = new Map<number, string>();
   for (const e of ctx.errors) if (!errorsByLine.has(e.line)) errorsByLine.set(e.line, e.message);
 
+  // Tabs whose URL appears on more than one line of the buffer.
+  const urlCount = new Map<string, number>();
+  const keyOfLine = new Map<number, string>();
+  for (let i = 1; i <= doc.lines; i++) {
+    const m = /^\s*\/(\d+) /.exec(doc.line(i).text);
+    const url = m ? ctx.tabs.get(Number(m[1]))?.url : undefined;
+    if (!url) continue;
+    const key = duplicateKey(url);
+    keyOfLine.set(i, key);
+    urlCount.set(key, (urlCount.get(key) ?? 0) + 1);
+  }
+
   for (let i = 1; i <= doc.lines; i++) {
     const line = doc.line(i);
     const prefix = prefixRange(line.text, line.from);
@@ -165,6 +178,10 @@ function build(doc: Text, ctx: DecorationContext): DecorationSet {
       let note = prefix.id === ctx.selfTabId ? 'this page' : t ? shortUrl(t.url) : '';
       if (t && note === line.text.slice(prefix.to - line.from).trim()) note = '';
       if (note) builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(note, 'tb-url'), side: 1 }));
+      const copies = urlCount.get(keyOfLine.get(i) ?? '') ?? 0;
+      if (copies > 1) {
+        builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(`dup ×${copies}`, 'tb-dup'), side: 2 }));
+      }
     } else if (isNew) {
       const note = isHeader ? 'new group' : 'new tab';
       builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(note, 'tb-url tb-new-note'), side: 1 }));

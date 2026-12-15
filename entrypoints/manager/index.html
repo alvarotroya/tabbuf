@@ -7,15 +7,17 @@
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
-    <header class="bar">
-      <span class="brand">tabbuf</span>
-      <span id="summary" class="muted"></span>
-      <span id="flags"></span>
-      <span class="spacer"></span>
-      <span class="muted"><kbd>:w</kbd> apply · <kbd>⏎</kbd> go to tab · <kbd>q</kbd> close · <kbd>g?</kbd> help</span>
-    </header>
+    <div class="bar-wrap">
+      <header class="bar">
+        <span class="brand">tabbuf</span>
+        <span id="summary" class="muted"></span>
+        <span id="flags"></span>
+        <span class="spacer"></span>
+        <span class="muted"><kbd>:w</kbd> apply · <kbd>⏎</kbd> go to tab · <kbd>q</kbd> close · <kbd>g?</kbd> help</span>
+      </header>
+    </div>
     <main id="editor"></main>
-    <footer id="message" class="bar message" role="status" aria-live="polite"></footer>
+    <div class="message-wrap"><div id="message" class="bar message" role="status" aria-live="polite"></div></div>
 
     <div id="confirm" class="overlay" hidden>
       <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title" tabindex="-1">
@@ -42,6 +44,15 @@
             <tr><td><kbd>:w</kbd> · <kbd>:wq</kbd> · <kbd>:w!</kbd></td><td>Apply · apply and close · apply even if the window changed meanwhile</td></tr>
             <tr><td><kbd>q</kbd> · <kbd>:q</kbd> · <kbd>:q!</kbd></td><td>Close · close · discard changes and close</td></tr>
             <tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd> · <kbd>:e!</kbd></td><td>Reload from the browser · discard changes and reload</td></tr>
+          </tbody>
+        </table>
+        <h3>Commands</h3>
+        <table>
+          <tbody>
+            <tr><td><kbd>:sort</kbd> · <kbd>:sort!</kbd></td><td>Sort tabs by title · in reverse. Add <code>url</code> or <code>domain</code> to sort by those. Works on a range: <kbd>:'&lt;,'&gt;sort</kbd></td></tr>
+            <tr><td><kbd>:groupby domain</kbd></td><td>Group ungrouped tabs that share a domain</td></tr>
+            <tr><td><kbd>:dedup</kbd></td><td>Delete duplicate tabs (marked <span class="tb-dup">dup</span>), keeping pinned, then active, then the first</td></tr>
+            <tr><td><kbd>:options</kbd></td><td>Themes, custom CSS, tab or popup</td></tr>
           </tbody>
         </table>
         <p class="muted">Colours: grey, blue, red, yellow, green, pink, purple, cyan, orange. Tab titles cannot be edited; name a group instead.</p>
