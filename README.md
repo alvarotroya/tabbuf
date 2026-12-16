@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/icon.svg" width="96" height="96" alt="Tabspoon icon">
+<img src="scripts/icon.svg" width="96" height="96" alt="Tabspoon icon">
 
 # Tabspoon
 
@@ -348,6 +348,7 @@ pnpm test:e2e   # end-to-end tests in Chromium (first: pnpm exec playwright inst
 | `pnpm test:e2e` | Build a test variant into `.output-e2e/`, then run end-to-end tests in Chromium with the extension loaded; `HEADED=1` shows the window |
 | `pnpm zip` | Build the zip for the Chrome Web Store |
 | `pnpm media` | Write the store screenshots, `docs/media/demo.gif` and the social preview (needs ffmpeg; not run in CI) |
+| `pnpm icons` | Render `public/icon/*.png` from `scripts/icon.svg` and `scripts/icon-16.svg` (not run in CI) |
 
 </details>
 

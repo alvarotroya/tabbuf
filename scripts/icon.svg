@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0a565"/><stop offset="1" stop-color="#9c6331"/></linearGradient>
+    <radialGradient id="bowl" cx="0.4" cy="0.35" r="0.7"><stop offset="0" stop-color="#e9b479"/><stop offset="1" stop-color="#8f5a2c"/></radialGradient>
+    <linearGradient id="honey" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc533"/><stop offset="1" stop-color="#d97706"/></linearGradient>
+  </defs>
+  <clipPath id="t"><rect x="4" y="4" width="120" height="120" rx="28"/></clipPath>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#15171b"/>
+  <g clip-path="url(#t)">
+    <path d="M0 98 Q32 90 64 98 T128 96 V128 H0 Z" fill="url(#honey)"/>
+    <path d="M10 102 Q30 96 50 101" stroke="#ffe08a" stroke-width="3" fill="none" stroke-linecap="round"/>
+  </g>
+  <path d="M38 58 Q36 74 40 86 Q42 92 37 92 Q33 92 34 86 Q36 74 31 60 Z" fill="url(#honey)"/>
+  <g transform="rotate(45 64 64)">
+    <ellipse cx="32" cy="64" rx="27" ry="19" fill="url(#bowl)" stroke="#6b4020" stroke-width="2"/>
+    <ellipse cx="34" cy="64" rx="18" ry="12" fill="#7a4a22" opacity="0.45"/>
+    <path d="M56 58 Q64 61 72 61 H118 A5 5 0 0 1 118 69 H72 Q64 69 56 70 Z" fill="url(#wood)" stroke="#6b4020" stroke-width="2"/>
+    <path d="M74 63 Q90 61 106 64 M80 66.5 Q96 65 114 66.5" stroke="#8a5428" stroke-width="1.5" fill="none"/>
+    <path d="M18 56 Q28 50 40 53" stroke="#f3cf9c" stroke-width="3" fill="none" stroke-linecap="round"/>
+  </g>
+</svg>

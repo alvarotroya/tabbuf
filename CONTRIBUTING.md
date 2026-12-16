@@ -80,6 +80,10 @@ The editor page keeps everything it changes at run time in one `EditorApp` objec
 
 Every https request is answered locally with a page that only has a title, so the script makes no network requests. CI does not run it. Run it again after a visible change to the editor and commit the new files.
 
+## Icons
+
+The PNGs in `public/icon/` are rendered from `scripts/icon.svg`, and from `scripts/icon-16.svg` for 16 px, by `pnpm icons` (Playwright's Chromium). Edit the SVGs, not the PNGs. The 128 px icon has 96 px of artwork inside 16 px of transparent padding, as the stores expect.
+
 ## Adding a test
 
 - **Core logic** (render, parse, plan, buffer rewrites): add a case to the matching file in `tests/unit/`, for example `core.test.ts`, `transforms.test.ts` or `bookmarks.test.ts`. These tests build a window or bookmark tree as plain objects and check the buffer text or the plan.
