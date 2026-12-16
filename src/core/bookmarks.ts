@@ -25,6 +25,8 @@ export interface BookmarkNode {
   url?: string;
   dateAdded?: number;
   unmodifiable?: string;
+  /** Chrome 134+: which top folder this is, such as 'bookmarks-bar'. */
+  folderType?: string;
   /** Chrome 134+: stored in the user's account rather than only on this device. */
   syncing?: boolean;
   children?: BookmarkNode[];
@@ -236,6 +238,7 @@ export type BookmarkSection = 'Create' | 'Move' | 'Rename' | 'Change URL' | 'Del
 export type BookmarkPlanResult = { ok: true; plan: BookmarkPlan } | { ok: false; errors: LineError[] };
 
 const TOP_ERROR = 'The top folders cannot be renamed, moved or deleted';
+const NAMELESS_FOLDER = 'A folder needs a name before the /';
 const MANAGED_ERROR = 'Managed bookmarks are read-only (set by an administrator)';
 
 /** A folder line's name: the text without its final `/`. */
@@ -267,6 +270,7 @@ export function readBookmarkLine(
   if (info.folder) {
     if (text.includes(URL_SEP) && splitFields(text).url) return { line, message: 'Folders have no URL' };
     const name = folderName(splitFields(text).title);
+    if (name === '') return { line, message: NAMELESS_FOLDER };
     return name !== info.title ? { title: name } : {};
   }
   const renderedUrl = info.url !== undefined ? displayUrl(info.url) : undefined;
@@ -297,7 +301,7 @@ function newFields(
   }
   if (l.id !== undefined) {
     const info = base.nodes.get(l.id)!;
-    if (info.folder) return { title: folderName(l.text) };
+    if (info.folder) return folderName(l.text) ? { title: folderName(l.text) } : { line: l.line, message: NAMELESS_FOLDER };
     const f = splitFields(l.text);
     if (f.url !== undefined) return { title: f.title, url: f.url };
     if (normalizeUrl(f.title) && !/\s/.test(f.title) && f.title !== info.title) return { title: info.title, url: f.title };
@@ -311,7 +315,7 @@ function newFields(
     if (!tab) return { line: l.line, message: 'Unknown tab: put it with its URL (gd shows URLs in the tab buffer)' };
     return { title: f.title, url: tab.url };
   }
-  if (isNewFolder(l.text)) return { title: folderName(l.text) };
+  if (isNewFolder(l.text)) return folderName(l.text) ? { title: folderName(l.text) } : { line: l.line, message: NAMELESS_FOLDER };
   const f = splitFields(l.text);
   if (f.url !== undefined) return { title: f.title, url: f.url };
   return { title: '', url: f.title };
@@ -428,6 +432,11 @@ export function planBookmarks(
       const read = readBookmarkLine(l.text, existing, view, i);
       if ('message' in read) {
         errors.push(read);
+        // Its contents are still read, so that only this line is reported.
+        if (existing.folder) {
+          const ref = { id: existing.id };
+          stack.push({ key: addFolder(ref), ref, managed: false, name: existing.title, path: [...parent.path, existing.title], line: i });
+        }
         continue;
       }
       if (existing.managed && (read.title !== undefined || read.url !== undefined)) {
@@ -458,6 +467,10 @@ export function planBookmarks(
       const fields = newFields(l, base, tabs);
       if ('message' in fields) {
         errors.push(fields);
+        if (l.id === undefined && isNewFolder(l.text)) {
+          const ref = { key: `L${i}` };
+          stack.push({ key: addFolder(ref), ref, managed: false, name: '', path: [...parent.path, ''], line: i });
+        }
         continue;
       }
       if (fields.url !== undefined) {
@@ -641,7 +654,10 @@ export function exportHtml(nodes: BookmarkNode[]): string {
       out.push(`${pad}<DT><A HREF="${escapeHtml(n.url)}"${added}>${escapeHtml(n.title)}</A>`);
       return;
     }
-    out.push(`${pad}<DT><H3${added}>${escapeHtml(n.title)}</H3>`, `${pad}<DL><p>`);
+    // Browsers import the folder marked this way as their bookmarks bar. Before Chrome 134
+    // there is no folderType, and the bar is always id 1.
+    const bar = n.folderType === 'bookmarks-bar' || (n.folderType === undefined && n.id === '1') ? ' PERSONAL_TOOLBAR_FOLDER="true"' : '';
+    out.push(`${pad}<DT><H3${added}${bar}>${escapeHtml(n.title)}</H3>`, `${pad}<DL><p>`);
     for (const c of n.children ?? []) walk(c, depth + 1);
     out.push(`${pad}</DL><p>`);
   };

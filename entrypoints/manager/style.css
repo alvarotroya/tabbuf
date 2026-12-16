@@ -68,9 +68,9 @@ kbd {
   line-height: var(--tb-line-height);
 }
 
-/* As wide as the longest line, within bounds, and centred; longer lines scroll sideways. */
+/* As wide as the longest line, within bounds and the window, and centred. */
 .cm-editor .cm-content {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   width: max-content;
   min-width: min(var(--tb-min-width), 100%);
   max-width: var(--tb-max-width);
@@ -102,6 +102,13 @@ kbd {
 .cm-editor .cm-line {
   padding: 0 24px;
   border-radius: 6px;
+}
+
+/* A line longer than the editor ends in an ellipsis; the cursor line shows all of it and
+   scrolls sideways. */
+.cm-editor .cm-line:not(.cm-activeLine) {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cm-editor .cm-activeLine {
@@ -154,7 +161,20 @@ kbd {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+}
+
+/* When the line is short of room, the key hints give way first. */
+.tb-status-left > *,
+.tb-status-right {
+  flex: none;
+}
+
+.tb-status-left > .tb-hints {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tb-mode {
@@ -279,9 +299,16 @@ kbd {
   font-weight: 700;
 }
 
-.tb-warn-note {
-  margin-left: 24px;
+/* Notes go on a row of their own under the line and wrap within it. contain: inline-size
+   keeps them out of the content's width, so the text does not move when one appears. */
+.tb-warn-note,
+.tb-error-note {
+  display: block;
+  contain: inline-size;
+  padding-left: 4ch;
   font-size: 0.85em;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .tb-dup-end {
@@ -328,7 +355,6 @@ kbd {
 }
 
 .tb-error-note {
-  margin-left: 24px;
   color: var(--tb-error);
   font-size: 0.85em;
   font-weight: 400;

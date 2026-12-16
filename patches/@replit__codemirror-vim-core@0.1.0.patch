@@ -1,5 +1,5 @@
 diff --git a/vim.js b/vim.js
-index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..be1655b093c22ea21e417d94147672c7fbd5b315 100644
+index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..857bd505b39fad1d257a35b36fe494f17edfc581 100644
 --- a/vim.js
 +++ b/vim.js
 @@ -2151,7 +2151,7 @@ export function initVim(CM) {
@@ -11,7 +11,35 @@ index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..be1655b093c22ea21e417d94147672c7
              }
            }
          } else {
-@@ -3317,6 +3317,8 @@ export function initVim(CM) {
+@@ -3237,13 +3237,22 @@ export function initVim(CM) {
+         cm.replaceRange('\n', new Pos(cm.firstLine(), 0));
+         cm.setCursor(cm.firstLine(), 0);
+       } else {
+-        insertAt.line = (actionArgs.after) ? insertAt.line :
++        var from = insertAt.line;
++        // `o` on a closed fold opens the line after the fold, as Vim does.
++        insertAt.line = (actionArgs.after) ? foldedEnd(cm, insertAt.line) :
+             insertAt.line - 1;
+         insertAt.ch = lineLength(cm, insertAt.line);
+-        cm.setCursor(insertAt);
+-        var newlineFn = CM.commands.newlineAndIndentContinueComment ||
+-            CM.commands.newlineAndIndent;
+-        newlineFn(cm);
++        // The editor can choose the new line's indentation through `cm.openLineIndent`.
++        var indent = cm.openLineIndent ? cm.openLineIndent(from, !!actionArgs.after) : undefined;
++        if (typeof indent === 'string') {
++          cm.replaceRange('\n' + indent, insertAt);
++          cm.setCursor(insertAt.line + 1, indent.length);
++        } else {
++          cm.setCursor(insertAt);
++          var newlineFn = CM.commands.newlineAndIndentContinueComment ||
++              CM.commands.newlineAndIndent;
++          newlineFn(cm);
++        }
+       }
+       this.enterInsertMode(cm, { repeat: actionArgs.repeat }, vim);
+     },
+@@ -3317,6 +3326,8 @@ export function initVim(CM) {
            // Move the newline at the end to the start instead, and paste just
            // before the newline character of the line we are on right now.
            text = '\n' + text.slice(0, text.length - 1);
@@ -20,7 +48,7 @@ index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..be1655b093c22ea21e417d94147672c7
            cur.ch = lineLength(cm, cur.line);
          } else {
            cur.ch = 0;
-@@ -4006,7 +4008,15 @@ export function initVim(CM) {
+@@ -4006,7 +4017,15 @@ export function initVim(CM) {
    function expandSelectionToLine(_cm, curStart, curEnd) {
      curStart.ch = 0;
      curEnd.ch = 0;
@@ -37,7 +65,7 @@ index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..be1655b093c22ea21e417d94147672c7
    }
  
    /** @arg {string} [text] */
-@@ -4034,7 +4044,8 @@ export function initVim(CM) {
+@@ -4034,7 +4053,8 @@ export function initVim(CM) {
      var wordOnNextLine;
      // Seek to first word or non-whitespace character, depending on if
      // noSymbol is true.
@@ -47,7 +75,7 @@ index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..be1655b093c22ea21e417d94147672c7
      if (innerWord && /\s/.test(line.charAt(idx))) {
        test = function(/** @type {string} */ ch) { return /\s/.test(ch); };
      } else {
-@@ -5723,7 +5734,8 @@ export function initVim(CM) {
+@@ -5723,7 +5743,8 @@ export function initVim(CM) {
  
        inputStream.eatSpace();
        // Parse command name.

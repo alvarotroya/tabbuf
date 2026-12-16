@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@replit/codemirror-vim-core@0.1.0': 1eac88282659ce9724e33c1f29478fee8b4ff4d4c08ddb592f7b9aa9a38565c3
+  '@replit/codemirror-vim-core@0.1.0': cf368d66ef07e4809ebd1c2c30dce0ca06a172f75281094c8ce57d08a5eecff8
 
 importers:
 
@@ -1313,7 +1313,7 @@ snapshots:
     dependencies:
       playwright: 1.65.2
 
-  '@replit/codemirror-vim-core@0.1.0(patch_hash=1eac88282659ce9724e33c1f29478fee8b4ff4d4c08ddb592f7b9aa9a38565c3)': {}
+  '@replit/codemirror-vim-core@0.1.0(patch_hash=cf368d66ef07e4809ebd1c2c30dce0ca06a172f75281094c8ce57d08a5eecff8)': {}
 
   '@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
     dependencies:
@@ -1322,7 +1322,7 @@ snapshots:
       '@codemirror/search': 6.7.3
       '@codemirror/state': 6.7.6
       '@codemirror/view': 6.44.2
-      '@replit/codemirror-vim-core': 0.1.0(patch_hash=1eac88282659ce9724e33c1f29478fee8b4ff4d4c08ddb592f7b9aa9a38565c3)
+      '@replit/codemirror-vim-core': 0.1.0(patch_hash=cf368d66ef07e4809ebd1c2c30dce0ca06a172f75281094c8ce57d08a5eecff8)
 
   '@rolldown/binding-android-arm-eabi@1.4.0':
     optional: true

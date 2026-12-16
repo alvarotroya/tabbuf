@@ -85,13 +85,13 @@ Bookmarks bar/
     Weather             https://weather.example.com/
 ```
 
-- A folder is a line ending in `/`; what is indented under it is inside it. `>>` and `<<` move lines in and out of folders.
+- A folder is a line ending in `/`; what is indented under it is inside it. `>>` and `<<` move lines in and out of folders. `o` on a folder opens a line inside it, or after it when the folder is closed.
 - Unlike tabs, bookmarks and folders can be renamed by editing their text. `gd` and `gD` switch views as in the tab buffer.
 - Folders below the top level start folded: `za`, `zo`, `zc`, `zR`, `zM`. `dd`, `yy` and `>>` on a closed folder take it with its contents.
 - Deleting an open folder's line while its contents stay is refused, so they cannot fall into the folder above by accident. Unindent them first (`<`) to keep them.
 - The top folders (Bookmarks bar, Other bookmarks) and bookmarks set by an administrator cannot be changed.
 - Deleted bookmarks are saved first; `:undowrite` puts the last write's deletions back as new lines, which `:w` recreates (with new IDs and today's date). The last 20 writes are kept.
-- `:e bookmarks/Work` edits one folder. `:sort` sorts within folders, folders first; `:dedup` keeps the first copy of each URL across all folders in the range; `:cleanurls` works as on tabs. `:export` saves a bookmarks HTML file.
+- `:e bookmarks/Work` edits one folder. `:sort` sorts within folders, folders first; `:dedup` keeps the first copy of each URL across all folders in the range; `:cleanurls` works as on tabs. `:export` saves a bookmarks HTML file; other browsers import its bookmarks bar as their bar.
 - `yy` on a tab line and `]p` in the bookmark buffer bookmarks the tab; `]p` of a bookmark line in the tab buffer opens it, and of a folder, opens a tab group. `]p` puts lines at the cursor line's indentation.
 - `Enter` on a bookmark opens it in a new tab and closes the editor, unless something is unsaved; on a folder it opens or closes the fold.
 

@@ -9,6 +9,7 @@ import {
   exportHtml,
   findFolder,
   findNode,
+  isNewFolder,
   parseBookmarkLine,
   planBookmarks,
   renderBookmarks,
@@ -343,6 +344,14 @@ export class BookmarkBuffer {
     const typed = at !== -1 ? l.text.slice(at + 1).trim() : this.bufferView() === 'urls' || !info ? l.text : undefined;
     const url = (typed !== undefined ? normalizeUrl(typed) : undefined) ?? info?.url;
     if (url) this.env.openUrl(url);
+  }
+
+  /** Whether a buffer line is a folder: an existing one, or a new line ending in `/`. */
+  isFolderLine(text: string): boolean {
+    const l = parseBookmarkLine(text, 0);
+    if ('message' in l || l.kind !== 'node') return false;
+    const info = l.id !== undefined ? this.base?.nodes.get(l.id) : undefined;
+    return info ? info.folder : l.groupId !== undefined || isNewFolder(l.text);
   }
 
   /** Counts for the status line. */

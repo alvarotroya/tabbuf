@@ -367,6 +367,16 @@ function hitsId(doc: Text, from: number, to: number, text: string): boolean {
 }
 
 /**
+ * Where spaces typed right after a hidden id belong: before it, as indentation. The id is
+ * invisible, so `I` and spaces look like indenting the line and should do that.
+ */
+function indentAfterId(doc: Text, pos: number): number | undefined {
+  const line = doc.lineAt(pos);
+  const prefix = prefixRange(line.text, line.from);
+  return prefix && pos === prefix.to ? prefix.from : undefined;
+}
+
+/**
  * Keep edits away from hidden ids. A single edit that would change one is refused. An edit
  * made of many changes, such as a substitution over the buffer, keeps the changes outside
  * ids and drops the rest. `onRefused` gets the number dropped and kept.
@@ -377,13 +387,18 @@ export function protectIds(onRefused: (dropped: number, kept: number) => void): 
     const doc = tr.startState.doc;
     const kept: { from: number; to: number; insert: string }[] = [];
     let dropped = 0;
+    let moved = false;
     tr.changes.iterChanges((from, to, _fromB, _toB, inserted) => {
       const insert = inserted.toString();
-      if (hitsId(doc, from, to, insert)) dropped++;
+      const indentAt = from === to && /^[ \t]+$/.test(insert) ? indentAfterId(doc, from) : undefined;
+      if (indentAt !== undefined) {
+        moved = true;
+        kept.push({ from: indentAt, to: indentAt, insert });
+      } else if (hitsId(doc, from, to, insert)) dropped++;
       else kept.push({ from, to, insert });
     });
-    if (dropped === 0) return tr;
-    queueMicrotask(() => onRefused(dropped, kept.length));
+    if (dropped === 0 && !moved) return tr;
+    if (dropped > 0) queueMicrotask(() => onRefused(dropped, kept.length));
     if (kept.length === 0) return [];
     const event = tr.annotation(Transaction.userEvent);
     return { changes: kept, ...(event ? { userEvent: event } : {}) };

@@ -81,14 +81,14 @@ test.describe('bookmark buffer', () => {
     await openBookmarks(page);
     await keys(page, 'zR');
     // Rename the folder Reading, move Weather into it, add a folder with a bookmark.
-    // Lines opened with o keep the indentation of the line above, as in Vim.
+    // A line opened with o after a folder is indented into it.
     await keys(page, '/Reading<CR>cwTo read<Esc>');
     await keys(page, '/Weather<CR>>>');
     await keys(page, 'ggo');
-    await page.keyboard.type('    News/');
+    await page.keyboard.type('News/');
     await keys(page, '<Esc>');
     await keys(page, 'o');
-    await page.keyboard.type('    Hacker News');
+    await page.keyboard.type('Hacker News');
     await keys(page, '<Tab>');
     await page.keyboard.type('https://news.ycombinator.com/');
     await keys(page, '<Esc>');
@@ -332,5 +332,87 @@ test.describe('bookmark buffer: regressions', () => {
     await sw.evaluate(() => chrome.bookmarks.create({ parentId: '1', title: 'Outside', url: 'https://outside.example.com/' }));
     await expect(page.locator('.tb-stale')).toBeVisible();
     await expect(page.locator('.tb-stale')).toContainText(':e!', { timeout: 1000 });
+  });
+
+  test('a change made outside keeps the folders that were closed', async ({ sw, openManager }) => {
+    await seed(sw);
+    const page = await openManager();
+    await openBookmarks(page);
+    await expect(page.locator('.tb-fold')).toHaveCount(2);
+    await sw.evaluate(() => chrome.bookmarks.create({ parentId: '1', title: 'Outside', url: 'https://outside.example.com/' }));
+    await expect.poll(async () => (await buffer(page)).some((l) => l.startsWith('    Outside'))).toBe(true);
+    await expect(page.locator('.tb-fold')).toHaveCount(2);
+  });
+
+  test('o after an open folder indents the new line into it', async ({ sw, openManager }) => {
+    await seed(sw);
+    const page = await openManager();
+    await openBookmarks(page);
+    await keys(page, 'zR/Reading<CR>oNews|https://news.example.com/<Esc>');
+    expect((await buffer(page))[5]).toBe('        News|https://news.example.com/');
+  });
+
+  test('I and spaces indent the line', async ({ sw, openManager }) => {
+    await seed(sw);
+    const page = await openManager();
+    await openBookmarks(page);
+    await keys(page, 'zR/Weather<CR>I    <Esc>:w<CR>');
+    await expect(page.locator('#confirm')).toContainText('Weather: Bookmarks Bar → Bookmarks Bar/Reading');
+  });
+
+  test('a denied permission leaves the tab buffer and says how to ask again', async ({ openManager }) => {
+    const page = await openManager();
+    await page.evaluate(() => {
+      chrome.permissions.contains = async () => false;
+      chrome.permissions.request = async () => false;
+    });
+    await keys(page, ':e bookmarks<CR>');
+    await expect(page.locator('#message')).toContainText('needs permission to read and change your bookmarks');
+    await expect(page.locator('.tb-status .tb-name')).toHaveText('tabbuf');
+  });
+
+  test.describe('at 1100 px', () => {
+    test.use({ viewport: { width: 1100, height: 700 } });
+
+    test('the status line keeps the stale notice in view', async ({ sw, openManager }) => {
+      await seed(sw);
+      const page = await openManager();
+      await openBookmarks(page);
+      await keys(page, 'zR/Weather<CR>cwSunny<Esc>');
+      await sw.evaluate(() => chrome.bookmarks.create({ parentId: '1', title: 'Outside', url: 'https://outside.example.com/' }));
+      await expect(page.locator('.tb-stale')).toBeVisible();
+      // Only the key hints may be cut, with an ellipsis; everything else fits.
+      const cut = await page.locator('.tb-status, .tb-status-left, .tb-status-left > :not(.tb-hints), .tb-status-right').evaluateAll((els) =>
+        els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.className),
+      );
+      expect(cut).toEqual([]);
+    });
+
+    test('error notes wrap within the window and do not move the text', async ({ sw, openManager }) => {
+      await seed(sw);
+      const page = await openManager();
+      await openBookmarks(page);
+      await keys(page, 'zR');
+      const before = (await page.locator('.tb-folder-icon').nth(1).boundingBox())!;
+      await keys(page, '/Reading<CR>dd:w<CR>');
+      const note = page.locator('.tb-error-note');
+      await expect(note).toContainText('was deleted');
+      const box = (await note.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(1100);
+      expect((await page.locator('.tb-folder-icon').nth(1).boundingBox())!.x).toBe(before.x);
+    });
+
+    test('a long URL stays within the editor until the cursor is on its line', async ({ sw, openManager }) => {
+      await seed(sw);
+      await sw.evaluate(() =>
+        chrome.bookmarks.create({ parentId: '1', title: 'Long', url: `https://long.example.com/${'segment/'.repeat(40)}` }),
+      );
+      const page = await openManager();
+      await openBookmarks(page);
+      const content = (await page.locator('.cm-content').boundingBox())!;
+      expect(content.x + content.width).toBeLessThanOrEqual(1100);
+      const long = page.locator('.cm-line', { hasText: 'long.example.com' });
+      expect(await long.evaluate((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow)).toBe('ellipsis');
+    });
   });
 });

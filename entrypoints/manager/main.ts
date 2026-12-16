@@ -38,7 +38,7 @@ import { folderPaths } from '../../src/core/bookmarks';
 import { BookmarkBuffer } from './bookmarkBuffer';
 import { bookmarkContext } from './bookmarkDecorations';
 import { complete, cycle, type Item } from './complete';
-import { foldCommands, foldedEnd, folding } from './folding';
+import { foldCommands, foldedEnd, folding, openLineIndent } from './folding';
 import { insertUndoGroups } from './undoGroups';
 import { bufferExtensions, contextField, setContext, type DecorationContext } from './decorations';
 import {
@@ -412,7 +412,11 @@ function watchMode() {
   mode = 'normal';
   pendingKeys = '';
   // Linewise operators (dd, yy, >>) take a closed fold as a whole; see the Vim library patch.
-  (cm as unknown as { foldedEnd: (line: number) => number }).foldedEnd = (line) => foldedEnd(view.state, line);
+  const hooks = cm as unknown as { foldedEnd: (line: number) => number; openLineIndent: (line: number, after: boolean) => string };
+  hooks.foldedEnd = (line) => foldedEnd(view.state, line);
+  // `o` after a folder or group header indents one level, as a child.
+  hooks.openLineIndent = (line, after) =>
+    openLineIndent(view.state, line, after, (text) => (active === 'bookmarks' ? bookmarks.isFolderLine(text) : /^\s*\/g\d+ /.test(text)));
   cm.on('vim-mode-change', (e: { mode: string; subMode?: string }) => {
     mode = e.mode + (e.subMode === 'linewise' ? ' line' : e.subMode === 'blockwise' ? ' block' : '');
     updateBar();

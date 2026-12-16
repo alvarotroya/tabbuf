@@ -236,6 +236,14 @@ describe('bookmark buffer', () => {
     expect(changes(kept)).toEqual(['Move: → Vim tips: Bookmarks bar/Reading → Bookmarks bar', 'Delete: − Bookmarks bar/Reading/ (0 bookmarks)']);
   });
 
+  // `cw` on a folder name left a bare `/`, which was saved as a folder without a name.
+  it('refuses a folder line without a name, existing or new', () => {
+    const renamed = lines().map((x) => x.replace('/b20 Reading/', '/b20 /'));
+    expect(errors(renamed)).toEqual(['4: A folder needs a name before the /']);
+    const added = [...lines().slice(0, 2), '    /', ...lines().slice(2)];
+    expect(errors(added)).toEqual(['2: A folder needs a name before the /']);
+  });
+
   // The specific message used to appear only when the contents landed in an earlier sibling folder.
   it('explains a deleted open folder line when its contents follow a top folder', () => {
     // Work/ follows the top folder directly: its contents end up two levels under it.
@@ -380,6 +388,13 @@ describe(':export', () => {
     expect(html).toContain('<DT><H3>Work</H3>');
     expect(html).toContain('<DT><A HREF="https://jira.example.com/">Jira</A>');
     expect(exportHtml([bm('1', 'a<b', 'https://x.com/?a=1&b=2')])).toContain('HREF="https://x.com/?a=1&amp;b=2">a&lt;b</A>');
+  });
+
+  it('marks the bookmarks bar so that browsers import it as their bar', () => {
+    expect(exportHtml(tree().children!)).toContain('<DT><H3 PERSONAL_TOOLBAR_FOLDER="true">Bookmarks bar</H3>');
+    expect(exportHtml(tree().children!)).toContain('<DT><H3>Other bookmarks</H3>');
+    const typed = folder('7', 'Bar', [], { folderType: 'bookmarks-bar' });
+    expect(exportHtml([typed, folder('1', 'Other', [], { folderType: 'other' })])).toMatch(/H3 PERSONAL_TOOLBAR_FOLDER="true">Bar<[^]*<H3>Other</);
   });
 });
 

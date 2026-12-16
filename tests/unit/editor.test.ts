@@ -137,6 +137,17 @@ describe('hidden id protection', () => {
     expect(apply(doc, { changes: { from: second, insert: 'X' } }).doc).toBe(doc);
   });
 
+  // `I` puts the cursor after the hidden id; spaces typed there looked like indentation but
+  // were not read as such (manual test, 2026-12-16).
+  it('moves spaces typed right after an id in front of it, as indentation', () => {
+    const second = doc.indexOf('/345') + '/345 '.length;
+    const s = EditorState.create({ doc, selection: { anchor: second }, extensions: [protectIds(() => {})] });
+    const next = s.update({ changes: { from: second, insert: '    ' }, selection: { anchor: second + 4 }, userEvent: 'input.type' }).state;
+    expect(next.doc.line(2).text).toBe('        /345 Beta\thttps://b.com/');
+    expect(next.selection.main.head).toBe(next.doc.line(2).from + '        /345 '.length);
+    expect(apply(doc, { changes: { from: 4, insert: ' ' } }).doc).toBe(' ' + doc);
+  });
+
   it('refuses a change that runs from one line into the next id', () => {
     const end = doc.indexOf('\n');
     expect(apply(doc, { changes: { from: end - 3, to: doc.indexOf('345') + 3 } }).doc).toBe(doc);
@@ -277,13 +288,15 @@ const FOLDED_DOC = ['/b1 Bar/', '    /b2 Work/', '        /b3 Jira', '        /b
 
 /** An editor on FOLDED_DOC with Work/ folded and the cursor on it, wired as main.ts does. */
 async function foldedEditor(): Promise<EditorView> {
-  const { folding, foldedEnd, foldLines } = await import('../../entrypoints/manager/folding');
+  const { folding, foldedEnd, foldLines, openLineIndent } = await import('../../entrypoints/manager/folding');
   const v = new EditorView({
     parent: document.body,
     state: EditorState.create({ doc: FOLDED_DOC, extensions: [vim({ status: false }), history(), folding(), indentUnit.of('    ')] }),
   });
   v.dispatch({ effects: foldLines(v.state, (t) => t.includes('/b2 ')) });
-  (getCM(v) as unknown as { foldedEnd: (l: number) => number }).foldedEnd = (l) => foldedEnd(v.state, l);
+  const hooks = getCM(v) as unknown as { foldedEnd: (l: number) => number; openLineIndent: (l: number, after: boolean) => string };
+  hooks.foldedEnd = (l) => foldedEnd(v.state, l);
+  hooks.openLineIndent = (l, after) => openLineIndent(v.state, l, after, (t) => t.endsWith('/'));
   cursorOn(v, 2, 8);
   view = v;
   return v;
@@ -324,6 +337,50 @@ describe('closed folds', () => {
       '    /b5 Weather',
       '    /b5 Weather',
     ]);
+  });
+
+  // Smaller issues from the manual test of 2026-12-16.
+  it('zM closes nested folds too, so za on the top folder opens one level', async () => {
+    const { foldCommands, foldedLines } = await import('../../entrypoints/manager/folding');
+    const v = await foldedEditor();
+    foldCommands.zR(v);
+    cursorOn(v, 1, 4);
+    foldCommands.zM(v);
+    expect([...foldedLines(v.state)].sort()).toEqual(['    /b2 Work/', '/b1 Bar/']);
+    foldCommands.za(v);
+    expect([...foldedLines(v.state)]).toEqual(['    /b2 Work/']);
+  });
+
+  it('o on an open folder indents the new line one level', async () => {
+    const { foldCommands } = await import('../../entrypoints/manager/folding');
+    const v = await foldedEditor();
+    foldCommands.zR(v);
+    cursorOn(v, 2, 8);
+    keys(v, 'o');
+    insert(v, 'New');
+    expect(line(v, 3)).toBe('        New');
+  });
+
+  it('o on a closed folder opens a sibling line after the fold', async () => {
+    const v = await foldedEditor();
+    keys(v, 'o');
+    insert(v, 'New');
+    expect(v.state.doc.toString().split('\n').slice(3, 6)).toEqual(['        /b4 CI', '    New', '    /b5 Weather']);
+  });
+
+  it('o on an empty new folder indents; O keeps the line\'s own indentation', async () => {
+    const v = await foldedEditor();
+    cursorOn(v, 5, 8);
+    keys(v, 'o');
+    insert(v, 'Later/');
+    keys(v, '<Esc>', 'o');
+    insert(v, 'x');
+    expect(line(v, 7)).toBe('        x');
+    keys(v, '<Esc>');
+    cursorOn(v, 5, 8);
+    keys(v, 'O');
+    insert(v, 'y');
+    expect(line(v, 5)).toBe('    y');
   });
 
   it(']p on a closed fold puts after the fold at the folder\'s indentation', async () => {

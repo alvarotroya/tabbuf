@@ -1,6 +1,7 @@
-import { codeFolding, foldAll, foldEffect, foldService, foldable, foldedRanges, toggleFold, unfoldAll, unfoldEffect, foldCode, unfoldCode } from '@codemirror/language';
+import { codeFolding, foldEffect, foldService, foldable, foldedRanges, toggleFold, unfoldAll, unfoldEffect, foldCode, unfoldCode } from '@codemirror/language';
 import type { EditorState, Extension, StateEffect } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import { INDENT } from '../../src/core/render';
 
 const indentOf = (text: string) => text.length - text.trimStart().length;
 
@@ -62,8 +63,27 @@ export const foldCommands = {
   zo: (view: EditorView) => unfoldCode(view),
   zc: (view: EditorView) => foldCode(view),
   zR: (view: EditorView) => unfoldAll(view),
-  zM: (view: EditorView) => foldAll(view),
+  // CodeMirror's foldAll folds only the outermost ranges; Vim's zM closes nested folds too,
+  // so za on a folder opens one level.
+  zM: (view: EditorView) => {
+    view.dispatch({ effects: foldLines(view.state, () => true) });
+    return true;
+  },
 };
+
+/**
+ * Indentation for a line opened with `o` (after) or `O` from `line` (0-based): the line's
+ * own, one level deeper after an open parent. `o` on a closed fold opens after the fold,
+ * so the new line is a sibling.
+ */
+export function openLineIndent(state: EditorState, line: number, after: boolean, isParent: (text: string) => boolean): string {
+  const text = state.doc.line(line + 1).text;
+  const indent = /^\s*/.exec(text)![0];
+  if (!after || foldedEnd(state, line) !== line) return indent;
+  const next = line + 2 <= state.doc.lines ? state.doc.line(line + 2).text : '';
+  const deeper = next.trim() !== '' && indentOf(next) > indentOf(text);
+  return deeper || isParent(text) ? indent + INDENT : indent;
+}
 
 /** Fold the lines that `pick` selects, by 1-based line number. */
 export function foldLines(state: EditorState, pick: (text: string) => boolean): StateEffect<unknown>[] {
