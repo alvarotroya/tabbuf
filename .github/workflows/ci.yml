@@ -58,6 +58,7 @@ jobs:
           name: extension-zip
           path: .output/*.zip
           if-no-files-found: error
+          include-hidden-files: true
 
   e2e:
     runs-on: ubuntu-latest
