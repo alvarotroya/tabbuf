@@ -144,7 +144,7 @@ export async function bufferText(page: Page): Promise<string[]> {
     els.map((el) => {
       const copy = el.cloneNode(true) as HTMLElement;
       copy.querySelectorAll('.tb-sep').forEach((w) => w.replaceWith('\t'));
-      return (copy as HTMLElement).innerText ?? copy.textContent ?? '';
+      return copy.textContent ?? '';
     }),
   );
 }
@@ -164,7 +164,7 @@ export async function openPopup(context: BrowserContext, sw: Worker, fromTitle?:
 export async function triggerShortcut(sw: Worker, fromTitle?: string) {
   await sw.evaluate(async (title) => {
     const tabs = await chrome.tabs.query(title ? { title } : { url: 'http://127.0.0.1/*' });
-    await (globalThis as any).openManager(tabs[0]!.windowId);
+    await globalThis.openManager(tabs[0]!.windowId);
   }, fromTitle);
 }
 

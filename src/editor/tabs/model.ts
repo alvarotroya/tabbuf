@@ -53,7 +53,7 @@ export function bufferStats(app: EditorApp): { dup: number; edited: number } {
 
 /** Widest title column for this window, up to --tb-title-width. */
 export function titleWidth(app: EditorApp): number {
-  const cap = Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue('--tb-title-width')) || 80;
+  const cap = Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue('--tb-title-width'), 10) || 80;
   return app.view ? fitTitleWidth(app.view.scrollDOM.clientWidth, app.view.defaultCharacterWidth, cap) : cap;
 }
 

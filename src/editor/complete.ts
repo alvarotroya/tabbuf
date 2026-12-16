@@ -70,7 +70,7 @@ const RANGE = /^(?:[\s\d.$%,;+-]|'[\w<>])*/;
 export function commandOf(typed: string): string | undefined {
   for (let i = typed.length; i > 0; i--) {
     const c = COMMANDS.find(([, short]) => short === typed.slice(0, i));
-    if (c && c[0].startsWith(typed)) return c[0];
+    if (c?.[0].startsWith(typed)) return c[0];
   }
   return COMMANDS.find(([name]) => name === typed)?.[0];
 }

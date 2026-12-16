@@ -155,7 +155,7 @@ export function planBookmarks(
     const parent = stack[l.depth - 1]!;
     if (parent.managed) {
       const info = l.id !== undefined ? base.nodes.get(l.id) : undefined;
-      if (!info || !info.managed || seen.has(l.id!) || info.parentId !== ('id' in parent.ref ? parent.ref.id : '')) {
+      if (!info?.managed || seen.has(l.id!) || info.parentId !== ('id' in parent.ref ? parent.ref.id : '')) {
         errors.push({ line: i, message: MANAGED_ERROR });
         continue;
       }

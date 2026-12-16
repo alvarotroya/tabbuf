@@ -1,4 +1,5 @@
 import type { Page, Worker } from '@playwright/test';
+import type { Settings } from '../../src/settings';
 import { expect, group, keys, layout, openEditorTab, setSettings, tabs, test } from './fixtures';
 
 /** Buffer lines as typed text, without decorations such as URLs and badges. */
@@ -11,8 +12,8 @@ const lines = (page: Page) =>
     }),
   );
 
-async function storedSettings(sw: Worker): Promise<Record<string, any>> {
-  return sw.evaluate(async () => (await chrome.storage.local.get('settings')).settings as Record<string, any>);
+async function storedSettings(sw: Worker): Promise<Settings> {
+  return sw.evaluate(async () => (await chrome.storage.local.get('settings')).settings as Settings);
 }
 
 async function activate(sw: Worker, title: string) {
@@ -44,7 +45,7 @@ test.describe('tab mode', () => {
     await page.evaluate(() => chrome.tabs.query({ title: 'Beta' }).then(([t]) => chrome.tabs.update(t!.id!, { active: true })));
     await sw.evaluate(async () => {
       const [t] = await chrome.tabs.query({ title: 'Beta' });
-      await (globalThis as any).openManager(t!.windowId);
+      await globalThis.openManager(t!.windowId);
     });
     expect((await tabs(sw)).filter((t) => t.url.includes('manager.html'))).toHaveLength(1);
   });
@@ -66,7 +67,7 @@ test.describe('tab mode', () => {
     const closed = page.waitForEvent('close');
     await sw.evaluate(async () => {
       const [t] = await chrome.tabs.query({ active: true });
-      await (globalThis as any).openManager(t!.windowId);
+      await globalThis.openManager(t!.windowId);
     });
     await closed;
   });
@@ -309,7 +310,7 @@ test.describe('URLs', () => {
     await expect.poll(() => tabs(sw).then((t) => t.map((x) => x.url))).toContain(`${site}/Alpha?id=1`);
   });
 
-  test('Tab in insert mode types a tab character, so a new line can have a title', async ({ sw, openTab, openManager }) => {
+  test('Tab in insert mode types a tab character, so a new line can have a title', async ({ openTab, openManager }) => {
     await openTab('Alpha');
     const page = await openManager();
     await keys(page, 'GoSomething');
@@ -357,7 +358,7 @@ test.describe('command line', () => {
 });
 
 test.describe('protection', () => {
-  test('edits that change a hidden id are refused', async ({ sw, openTab, openManager }) => {
+  test('edits that change a hidden id are refused', async ({ openTab, openManager }) => {
     await openTab('Alpha');
     await openTab('Beta');
     const page = await openManager();

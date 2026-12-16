@@ -110,7 +110,7 @@ test('two quick opens create one popup', async ({ sw, openTab }) => {
   await openTab('Alpha');
   await sw.evaluate(async () => {
     const [t] = await chrome.tabs.query({ title: 'Alpha' });
-    const open = (globalThis as any).openManager;
+    const open = globalThis.openManager;
     await Promise.all([open(t!.windowId), open(t!.windowId)]);
   });
   const popups = await sw.evaluate(async () => (await chrome.windows.getAll({ windowTypes: ['popup'] })).length);

@@ -1,5 +1,5 @@
 import { EditorState, StateEffect, StateField, Transaction, type Extension } from '@codemirror/state';
-import { EditorView, ViewPlugin } from '@codemirror/view';
+import { type EditorView, ViewPlugin } from '@codemirror/view';
 import { getCM } from '@replit/codemirror-vim';
 
 /**
