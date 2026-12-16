@@ -12,7 +12,6 @@
 * add bookmark buffer with folding ([028fad4](https://github.com/alvarotroya/tabspoon/commit/028fad4e85119194e2562583db9687d19bd77e1f))
 * add URL view, :m/:t and command-line completion ([4227765](https://github.com/alvarotroya/tabspoon/commit/4227765c8c2c4d8931f9f61bd80415ee5d3704c1))
 * editable URLs, content-sized layout and nvim themes ([25ffd41](https://github.com/alvarotroya/tabspoon/commit/25ffd41eca182d0efea1cfe906ee5f5d43a39cea))
-* **media:** generate store screenshots, demo GIF and social preview ([bd8dabd](https://github.com/alvarotroya/tabspoon/commit/bd8dabdca5ef7ae336c28700ec7d427558e48a41))
 * **media:** generate store screenshots, demo GIF and social preview ([0a088e9](https://github.com/alvarotroya/tabspoon/commit/0a088e9ee15a64740174fd7b2d4f06b97cb54db0))
 * oil.nvim-style tab editor extension MVP ([3a83d5f](https://github.com/alvarotroya/tabspoon/commit/3a83d5fcd3ed601171ac031cb3255d858492cc29))
 * tab mode, themes, custom CSS, sort, group by domain and dedup ([6ae1829](https://github.com/alvarotroya/tabspoon/commit/6ae182929e8310f9e567e68a182ad2fc5fbe6a4b))
