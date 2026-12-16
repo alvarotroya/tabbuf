@@ -2,7 +2,7 @@
 
 ## Name
 
-tabbuf (working name; check for conflicts before submitting)
+Tabspoon
 
 ## Summary (max 132 characters)
 
@@ -10,7 +10,7 @@ Edit your tabs as a text buffer with Vim keys: delete, move, group and open tabs
 
 ## Description
 
-tabbuf shows the tabs of your window as lines of text in a Vim editor.
+Tabspoon shows the tabs of your window as lines of text in a Vim editor.
 
 - Delete a line to close a tab.
 - Move lines to reorder tabs.

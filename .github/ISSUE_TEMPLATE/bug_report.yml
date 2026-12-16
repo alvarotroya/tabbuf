@@ -27,7 +27,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: tabbuf version or commit
+      label: Tabspoon version or commit
     validations:
       required: true
   - type: input

@@ -1,5 +1,5 @@
 {
-  "name": "tabbuf",
+  "name": "tabspoon",
   "version": "0.1.0",
   "description": "Edit your browser tabs like a text buffer, with Vim keys.",
   "private": true,

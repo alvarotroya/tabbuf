@@ -1,4 +1,4 @@
-# Contributing to tabbuf
+# Contributing to Tabspoon
 
 Thanks for helping. This guide covers setup, how the code is organised, tests, and how to send a change.
 

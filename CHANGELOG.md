@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Renamed from tabbuf to Tabspoon: extension name, package name, zip file names and documentation. Stored settings keep their keys, so existing settings carry over.
 - `pnpm test:e2e` builds once, into `.output-e2e/`, and no longer rebuilds `.output/` afterwards.
 
 ## [0.1.0]
@@ -25,5 +26,5 @@ First version, not yet published to a store.
 - Bookmark buffer (`:e bookmarks`) with folders, folding, `:undowrite` and `:export`.
 - Tab or popup mode, 18 themes plus system light/dark, and custom CSS.
 
-[Unreleased]: https://github.com/alvarotroya/tabbuf/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/alvarotroya/tabbuf/releases/tag/v0.1.0
+[Unreleased]: https://github.com/alvarotroya/tabspoon/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/alvarotroya/tabspoon/releases/tag/v0.1.0

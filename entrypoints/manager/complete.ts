@@ -5,7 +5,7 @@ export interface Item {
   description: string;
 }
 
-/** Ex commands, tabbuf's and the Vim library's, with the abbreviation each accepts. */
+/** Ex commands, Tabspoon's and the Vim library's, with the abbreviation each accepts. */
 export const COMMANDS: [name: string, short: string, description: string][] = [
   ['write', 'w', 'Apply changes to the browser (:w! even if the window changed)'],
   ['wq', 'wq', 'Apply and close'],

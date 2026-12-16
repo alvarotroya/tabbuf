@@ -1,6 +1,6 @@
-# tabbuf: design
+# Tabspoon: design
 
-Edit the tabs of a browser window as a text buffer with Vim keys, then write the buffer to apply the changes, the way oil.nvim does for directories. Working name; to be settled before the Chrome Web Store listing.
+Edit the tabs of a browser window as a text buffer with Vim keys, then write the buffer to apply the changes, the way oil.nvim does for directories.
 
 ## Goals
 

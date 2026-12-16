@@ -32,7 +32,7 @@ test.describe('tab mode', () => {
     await openTab('Beta');
     await activate(sw, 'Alpha');
     const page = await openEditorTab(context, sw, 'Alpha');
-    expect((await lines(page)).join('|')).not.toContain('tabbuf');
+    expect((await lines(page)).join('|')).not.toContain('Tabspoon');
     // The cursor starts on the tab the shortcut was pressed in.
     await keys(page, 'dd');
     expect((await lines(page)).join('|')).not.toContain('Alpha');
@@ -366,7 +366,7 @@ test.describe('protection', () => {
     await expect(page.locator('#message')).toContainText('Refused');
     await keys(page, ':%s/\\d/9/<CR>');
     expect(await page.locator('.cm-content').textContent()).toBe(before);
-    await expect(page.locator('.tb-name')).toHaveText('tabbuf');
+    await expect(page.locator('.tb-name')).toHaveText('tabspoon');
   });
 
   test('b moves to the previous line from the start of a title', async ({ openTab, openManager }) => {
@@ -386,7 +386,7 @@ test.describe('protection', () => {
     await keys(page, ':%s/?utm_[^\\t]*//<CR>');
     await page.waitForTimeout(100);
     expect(await page.locator('.cm-line').count()).toBe(lines);
-    await expect(page.locator('.tb-name')).toHaveText('tabbuf');
+    await expect(page.locator('.tb-name')).toHaveText('tabspoon');
     await expect(page.locator('#message')).toContainText('Invalid regular expression');
   });
 

@@ -146,7 +146,7 @@ test.describe('bookmark buffer', () => {
     expect(await buffer(page)).toContain(`    Alpha|${site}/Alpha`);
     await keys(page, '/Vim tips<CR>yy');
     await page.keyboard.press('Control+^');
-    await expect(page.locator('.tb-status .tb-name')).toHaveText(/^tabbuf/);
+    await expect(page.locator('.tb-status .tb-name')).toHaveText(/^tabspoon/);
     await keys(page, 'G]p');
     // Each buffer keeps its own unsaved edits; :wa writes both.
     await keys(page, ':wa<CR>');
@@ -284,7 +284,7 @@ test.describe('bookmark buffer: regressions', () => {
     await keys(page, 'zRG');
     await page.keyboard.press('Control+^');
     await keys(page, 'G');
-    await expect(page.locator('.tb-status .tb-name')).toHaveText('tabbuf', { timeout: 1000 });
+    await expect(page.locator('.tb-status .tb-name')).toHaveText('tabspoon', { timeout: 1000 });
     expect(errors.filter((e) => e.includes('RangeError'))).toEqual([]);
   });
 
@@ -372,7 +372,7 @@ test.describe('bookmark buffer: regressions', () => {
     });
     await keys(page, ':e bookmarks<CR>');
     await expect(page.locator('#message')).toContainText('needs permission to read and change your bookmarks');
-    await expect(page.locator('.tb-status .tb-name')).toHaveText('tabbuf');
+    await expect(page.locator('.tb-status .tb-name')).toHaveText('tabspoon');
   });
 
   test.describe('at 1100 px', () => {

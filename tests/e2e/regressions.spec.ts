@@ -102,7 +102,7 @@ test('the shortcut in another window keeps unsaved popup edits', async ({ contex
   await expect.poll(async () => (await tabs(sw)).some((t) => t.title === 'Other')).toBe(true);
   await triggerShortcut(sw, 'Other');
   await expect(page.locator('#message')).toContainText('Unsaved changes for the previous window');
-  await expect(page.locator('.tb-name')).toHaveText('tabbuf [+]');
+  await expect(page.locator('.tb-name')).toHaveText('tabspoon [+]');
 });
 
 test('two quick opens create one popup', async ({ sw, openTab }) => {

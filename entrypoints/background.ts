@@ -23,7 +23,7 @@ let queue: Promise<void> = Promise.resolve();
 
 /** Serialised, so a double press cannot create two popups. */
 function open(fromWindowId: number | undefined): Promise<void> {
-  queue = queue.then(() => openNow(fromWindowId)).catch((e) => console.error('tabbuf: could not open', e));
+  queue = queue.then(() => openNow(fromWindowId)).catch((e) => console.error('tabspoon: could not open', e));
   return queue;
 }
 
