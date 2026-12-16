@@ -70,6 +70,16 @@ The rule that matters most: **code in `src/core/` must not call `chrome.*` or to
 
 The editor page keeps everything it changes at run time in one `EditorApp` object (`src/editor/state.ts`), created in `start.ts` and passed as the first argument to the functions that need it. Add new page state there rather than in module-level variables.
 
+## Screenshots and the demo GIF
+
+`pnpm media` builds the test variant of the extension, opens it in Chromium with made-up tabs, groups and bookmarks, and writes:
+
+- the store screenshots, 1280×800, to `store/screenshots/`;
+- the README demo to `docs/media/demo.gif` (needs `ffmpeg`, for example `brew install ffmpeg`);
+- the repository's social preview, 1280×640, to `docs/media/social-preview.png`.
+
+Every https request is answered locally with a page that only has a title, so the script makes no network requests. CI does not run it. Run it again after a visible change to the editor and commit the new files.
+
 ## Adding a test
 
 - **Core logic** (render, parse, plan, buffer rewrites): add a case to the matching file in `tests/unit/`, for example `core.test.ts`, `transforms.test.ts` or `bookmarks.test.ts`. These tests build a window or bookmark tree as plain objects and check the buffer text or the plan.
