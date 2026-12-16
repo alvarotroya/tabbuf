@@ -13,7 +13,7 @@ body:
     id: proposal
     attributes:
       label: Proposal
-      description: What should tabbuf do? If it matches a Vim or oil.nvim behaviour, say which.
+      description: What should Tabspoon do? If it matches a Vim or oil.nvim behaviour, say which.
     validations:
       required: true
   - type: textarea

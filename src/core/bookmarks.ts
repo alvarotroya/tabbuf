@@ -16,7 +16,7 @@ import { normalizeUrl } from './parse';
 import { INDENT, URL_SEP, displayTitle, displayUrl, tabText, type View } from './render';
 import type { LineError } from './types';
 
-/** The parts of `chrome.bookmarks.BookmarkTreeNode` that tabbuf uses. */
+/** The parts of `chrome.bookmarks.BookmarkTreeNode` that Tabspoon uses. */
 export interface BookmarkNode {
   id: string;
   parentId?: string;

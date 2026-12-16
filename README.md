@@ -1,4 +1,4 @@
-# tabbuf
+# Tabspoon
 
 <!--
 Store badges, once published:
@@ -6,7 +6,7 @@ Store badges, once published:
 [![Firefox Add-ons](https://img.shields.io/amo/v/<addon-slug>)](https://addons.mozilla.org/firefox/addon/<addon-slug>/)
 -->
 
-Edit your browser tabs as a text buffer with Vim keys, then write the buffer to apply the changes, as oil.nvim does for directories.
+Edit your browser tabs as a text buffer with Vim keys, then write the buffer to apply the changes, as [oil.nvim](https://github.com/stevearc/oil.nvim) does for directories.
 
 ```
 Inbox (3) - Mail
@@ -20,7 +20,7 @@ Delete a line to close a tab, move lines to reorder, indent under a `## header` 
 
 ## Install from source
 
-tabbuf is not yet in the Chrome Web Store. To build and load it yourself you need Node.js and pnpm (see [Development](#development)):
+Tabspoon is not yet in the Chrome Web Store. To build and load it yourself you need Node.js and pnpm (see [Development](#development)):
 
 ```bash
 pnpm install
@@ -84,7 +84,7 @@ All Vim editing works: counts, text objects, registers, visual mode, `.`, undo. 
 
 ### Bookmarks
 
-`:e bookmarks` (or `:bm`) opens your bookmarks in a second buffer; tabbuf asks for the bookmarks permission the first time. `:e tabs`, `:e #` or `Ctrl-^` go back. Each buffer keeps its unsaved edits, and `:wa` writes both.
+`:e bookmarks` (or `:bm`) opens your bookmarks in a second buffer; Tabspoon asks for the bookmarks permission the first time. `:e tabs`, `:e #` or `Ctrl-^` go back. Each buffer keeps its unsaved edits, and `:wa` writes both.
 
 ```
 Bookmarks bar/
@@ -139,7 +139,7 @@ If the window is rearranged in Chrome while you have unsaved edits, `:w` refuses
 
 Browsers cannot rename tabs, so edited titles are ignored: the line is marked, the confirmation lists them, and the titles are restored after writing. Name a group instead. Edits that would change the hidden tab ID at the start of a line are refused. Pinned tabs must stay at the top and cannot be grouped.
 
-Loading a new URL replaces the page in that tab; unsaved form input on it is lost, and it cannot be undone from tabbuf (the tab's back button still works).
+Loading a new URL replaces the page in that tab; unsaved form input on it is lost, and it cannot be undone from Tabspoon (the tab's back button still works).
 
 ## Development
 
@@ -179,9 +179,13 @@ The code has three layers:
 
 The full design, including the buffer format and what each edit does on `:w`, is in [docs/design.md](docs/design.md).
 
+## Credits
+
+The idea of editing a listing as a buffer and writing it to apply the changes comes from [oil.nvim](https://github.com/stevearc/oil.nvim) by Steven Arcangeli. The name is a nod to it: a tablespoon of oil. Tabspoon is not affiliated with or endorsed by oil.nvim or its authors.
+
 ## Privacy
 
-tabbuf makes no network requests and collects no data. Tabs, bookmarks and settings stay in your browser. See [PRIVACY.md](PRIVACY.md).
+Tabspoon makes no network requests and collects no data. Tabs, bookmarks and settings stay in your browser. See [PRIVACY.md](PRIVACY.md).
 
 ## License
 

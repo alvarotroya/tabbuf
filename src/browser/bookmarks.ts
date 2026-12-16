@@ -1,6 +1,6 @@
 import { saveNode, type BookmarkNode, type BookmarkPlan, type JournalEntry, type NodeInfo } from '../core/bookmarks';
 
-/** The `chrome.bookmarks` calls tabbuf makes; tests pass a fake. */
+/** The `chrome.bookmarks` calls Tabspoon makes; tests pass a fake. */
 export interface BookmarksApi {
   getTree(): Promise<BookmarkNode[]>;
   getChildren(id: string): Promise<BookmarkNode[]>;

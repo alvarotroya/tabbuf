@@ -38,14 +38,14 @@ test('dd closes a tab after confirmation', async ({ sw, openTab, openManager }) 
   const page = await openManager();
   await goTo(page, 'Beta');
   await keys(page, 'dd');
-  await expect(page.locator('.tb-name')).toHaveText('tabbuf [+]');
+  await expect(page.locator('.tb-name')).toHaveText('tabspoon [+]');
   await keys(page, ':w<CR>');
   await expect(page.locator('#confirm-body')).toContainText('Close (1)');
   await expect(page.locator('#confirm-body')).toContainText('Beta');
   await page.keyboard.press('y');
   await expect(page.locator('#message')).toContainText('Applied: closed 1');
   expect(await layout(sw)).toEqual(['Alpha', 'Gamma']);
-  await expect(page.locator('.tb-name')).toHaveText('tabbuf');
+  await expect(page.locator('.tb-name')).toHaveText('tabspoon');
 });
 
 test('cancelling the confirmation changes nothing', async ({ sw, openTab, openManager }) => {
@@ -57,7 +57,7 @@ test('cancelling the confirmation changes nothing', async ({ sw, openTab, openMa
   await expect(page.locator('#message')).toHaveText('Cancelled');
   expect(await layout(sw)).toEqual(['Alpha', 'Beta']);
   await keys(page, 'u');
-  await expect(page.locator('.tb-name')).toHaveText('tabbuf');
+  await expect(page.locator('.tb-name')).toHaveText('tabspoon');
 });
 
 test('dd p reorders tabs', async ({ sw, openTab, openManager }) => {
@@ -197,7 +197,7 @@ test('pinned tabs are marked and must stay on top', async ({ sw, openTab, openMa
   await expect(page.locator('#message')).toContainText('Pinned tabs must stay above unpinned tabs');
   // dd and p are separate undo steps.
   await keys(page, 'uu');
-  await expect(page.locator('.tb-name')).toHaveText('tabbuf');
+  await expect(page.locator('.tb-name')).toHaveText('tabspoon');
   await keys(page, 'gg/Alpha<CR>dd:w<CR>y');
   await expect(page.locator('#message')).toContainText('Applied');
   expect(await layout(sw)).toEqual(['Beta']);

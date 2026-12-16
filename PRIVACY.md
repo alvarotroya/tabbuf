@@ -1,6 +1,6 @@
 # Privacy policy
 
-tabbuf does not collect any data, and no data leaves your device.
+Tabspoon does not collect any data, and no data leaves your device.
 
 ## What it reads and why
 
@@ -12,7 +12,7 @@ tabbuf does not collect any data, and no data leaves your device.
 | `storage` | Keeping your settings and, for the bookmark editor, a copy of deleted bookmarks (see below). |
 | `bookmarks` (optional) | Reading and changing your bookmarks in the bookmark editor. Asked for only the first time you open it (`:e bookmarks`); you can refuse, and the tab editor still works. |
 
-tabbuf has no host permissions and no content scripts, so it cannot read or change the content of web pages.
+Tabspoon has no host permissions and no content scripts, so it cannot read or change the content of web pages.
 
 ## What it changes
 
@@ -30,8 +30,8 @@ Nothing is synced to an account or sent anywhere. Removing the extension removes
 
 ## Network
 
-tabbuf makes no network requests. It contains no analytics, tracking or advertising code, and none of the libraries it includes make network requests.
+Tabspoon makes no network requests. It contains no analytics, tracking or advertising code, and none of the libraries it includes make network requests.
 
 ## Contact
 
-Questions about this policy: open an issue at https://github.com/alvarotroya/tabbuf/issues.
+Questions about this policy: open an issue at https://github.com/alvarotroya/tabspoon/issues.

@@ -156,7 +156,7 @@ function updateBar() {
   };
   const left = span('', 'tb-status-left');
   left.append(span(mode.toUpperCase(), `tb-mode tb-mode-${mode.split(' ')[0]}`));
-  left.append(span(isModified() ? 'tabbuf [+]' : 'tabbuf', 'tb-name'));
+  left.append(span(isModified() ? 'tabspoon [+]' : 'tabspoon', 'tb-name'));
   if (stale) left.append(span(`window changed · ${isModified() ? ':e! reloads, dropping your edits' : 'Ctrl-L reloads'}`, 'tb-stale'));
   left.append(span(VIEW_NAMES[bufferView()], 'tb-view'));
   const hints = span('', 'tb-hints');
@@ -602,7 +602,7 @@ async function switchTo(name: 'tabs' | 'bookmarks', path?: string, force = false
     }
     showMessage('Asking for permission to read and change your bookmarks…');
     if (!(await bookmarks.permitted())) {
-      return showMessage('tabbuf needs permission to read and change your bookmarks. :e bookmarks asks again', 'error');
+      return showMessage('Tabspoon needs permission to read and change your bookmarks. :e bookmarks asks again', 'error');
     }
     const state = await bookmarks.open(path || undefined);
     if (typeof state === 'string') return showMessage(state, 'error');
