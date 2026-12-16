@@ -10,6 +10,6 @@
 
 - [ ] `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm test:e2e` pass
 - [ ] Tests cover the change (a bug fix has a test that fails without it)
-- [ ] `src/core/` still does not call `chrome.*`
+- [ ] `src/core/` still does not call `chrome.*` (`pnpm lint` checks this)
 - [ ] README, `docs/design.md` and the in-app help are updated if behaviour changed
-- [ ] CHANGELOG.md has an entry under Unreleased if users notice the change
+- [ ] Commit messages follow Conventional Commits; they become the release notes in CHANGELOG.md

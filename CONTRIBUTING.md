@@ -115,7 +115,22 @@ Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
 <type>(<optional scope>): <summary in the imperative>
 ```
 
-Common types are `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `ci` and `chore`. Keep each commit to one logical change. Add an entry under **Unreleased** in [CHANGELOG.md](CHANGELOG.md) for changes that users notice.
+Common types are `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `ci` and `chore`. Keep each commit to one logical change. A `!` after the type, or a `BREAKING CHANGE:` footer, marks a breaking change.
+
+The commit messages are the release notes: [CHANGELOG.md](CHANGELOG.md) is generated from them, so do not edit it by hand.
+
+## Releases
+
+[release-please](https://github.com/googleapis/release-please) (`.github/workflows/release.yml`) keeps a release pull request open on `main`. It collects the `feat`, `fix` and breaking commits since the last release, picks the next version from them, bumps `version` in `package.json` (WXT takes the extension's version from there) and adds a section to `CHANGELOG.md`.
+
+Merging the release pull request tags `vX.Y.Z` and creates the GitHub release. The same workflow run then builds the zip, writes `SHA256SUMS`, adds a build provenance attestation for the zip, and uploads the zip and `SHA256SUMS` to the release. To check a downloaded zip:
+
+```bash
+sha256sum -c SHA256SUMS
+gh attestation verify tabspoon-<version>-chrome.zip --repo alvarotroya/tabspoon
+```
+
+To force a version, put `Release-As: X.Y.Z` in the body of a commit on `main`.
 
 ## Pull requests
 
