@@ -25,6 +25,8 @@ export interface Driver {
   run<A, T>(fn: (arg: A) => T | Promise<T>, arg: A): Promise<T>;
   /** Runs `fn` in the editor page. */
   inEditor<A, T>(fn: (arg: A) => T | Promise<T>, arg: A): Promise<T>;
+  /** Saves a PNG of the editor page, for debugging and manual checks. */
+  screenshot(file: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -121,6 +123,7 @@ export async function chromiumDriver(site: string, build: Build): Promise<Driver
     readTabs: () => sw.evaluate(windowLayout, { site, windowId: undefined }),
     run: (fn, arg) => sw.evaluate(fn as never, arg) as never,
     inEditor: (fn, arg) => editor().evaluate(fn as never, arg) as never,
+    screenshot: async (file) => void (await editor().screenshot({ path: file })),
     close: () => context.close(),
   };
 }
@@ -221,6 +224,7 @@ export async function firefoxDriver(site: string, build: Build): Promise<Driver>
       readTabs: () => inControl(() => browser.execute(windowLayout, { site, windowId: mainWindowId })),
       run: (fn, arg) => inControl(() => browser.execute(fn as never, arg)) as never,
       inEditor: async (fn, arg) => (await inEditor()).execute(fn as never, arg) as never,
+      screenshot: async (file) => void (await (await inEditor()).saveScreenshot(file)),
       close: () => browser.deleteSession(),
     };
   } catch (e) {
