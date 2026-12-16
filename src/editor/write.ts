@@ -62,7 +62,8 @@ export async function write(app: EditorApp, force = false): Promise<boolean> {
     }
     const keepTab = cursorTabId(view.state);
     const { failures } = await applyPlan(p, app.base, app.windowId, app.selfTabId);
-    if (p.entries.length === 0) return true; // Every tab was closed, and with them the window.
+    // Every tab was closed. In a popup the window closed with them; a tab editor stays.
+    if (p.entries.length === 0 && app.selfTabId === undefined) return true;
     await reload(app, { fresh: true, keepTab });
     if (failures.length > 0) showMessage(app, `${failures.length} action(s) failed: ${failures.join('; ')}`, 'error');
     else showMessage(app, appliedMessage(p, reopenKey));

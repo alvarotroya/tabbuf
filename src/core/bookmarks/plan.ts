@@ -1,5 +1,5 @@
 import { bookmarkIdOf } from '../ids';
-import { normalizeUrl } from '../parse';
+import { normalizeBookmarkUrl, normalizeUrl } from '../parse';
 import type { View } from '../render';
 import type { LineError } from '../types';
 import { NAMELESS_FOLDER, folderName, isNewFolder, parseBookmarkLine, readBookmarkLine, splitFields, type BookmarkLine } from './parse';
@@ -223,7 +223,7 @@ export function planBookmarks(
         continue;
       }
       if (fields.url !== undefined) {
-        const url = normalizeUrl(fields.url);
+        const url = normalizeBookmarkUrl(fields.url);
         if (!url) {
           errors.push({ line: i, message: `"${fields.url}" is not a URL. A new folder ends in /` });
           continue;

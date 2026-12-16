@@ -1,3 +1,4 @@
+import { lineId } from '../core/ids';
 import { EditorSelection, type EditorState } from '@codemirror/state';
 import type { LineRef, Rendered } from '../core/render';
 import { showMessage } from './dialogs';
@@ -14,16 +15,16 @@ export interface CursorRef {
 /** Tab id on the cursor line, or undefined. */
 export function cursorTabId(state: EditorState): number | undefined {
   const line = state.doc.lineAt(state.selection.main.head).text;
-  const m = /^\s*\/(\d+) /.exec(line);
-  return m ? Number(m[1]) : undefined;
+  const l = lineId(line);
+  return l?.id.kind === 'tab' ? l.id.id : undefined;
 }
 
 /** What the cursor is on, so it can stay there when the buffer is re-rendered. */
 export function cursorRef(state: EditorState): CursorRef {
   const line = state.doc.lineAt(state.selection.main.head);
-  const m = /^\s*\/([gb]?)(\d+) /.exec(line.text);
-  const ref: LineRef | undefined = m && m[1] !== 'b' ? { kind: m[1] ? 'group' : 'tab', id: Number(m[2]) } : undefined;
-  const col = state.selection.main.head - line.from - (m ? m[0].length : 0);
+  const l = lineId(line.text);
+  const ref: LineRef | undefined = l && l.id.kind !== 'bookmark' ? { kind: l.id.kind, id: l.id.id } : undefined;
+  const col = state.selection.main.head - line.from - (l ? l.end : 0);
   return { ref, line: line.number - 1, col: Math.max(col, 0) };
 }
 
@@ -35,8 +36,7 @@ export function lineOf(r: Rendered, at: CursorRef): number {
 /** The position `col` characters after the hidden prefix of a line, clamped to the line. */
 export function cursorAt(doc: EditorState['doc'], lineIndex: number, col = 0): number {
   const line = doc.line(Math.min(lineIndex + 1, doc.lines));
-  const m = /^\s*\/[gb]?\d+ /.exec(line.text);
-  const start = line.from + (m ? m[0].length : 0);
+  const start = line.from + (lineId(line.text)?.end ?? 0);
   return Math.min(start + col, Math.max(line.to - 1, start));
 }
 
@@ -53,7 +53,9 @@ export function rewrite(app: EditorApp, fn: (lines: string[]) => { lines: string
   const text = lines.join('\n');
   if (text !== before) {
     const at = cursorRef(view.state);
-    const id = /^\s*(\/[gb]?\d+ )/.exec(view.state.doc.lineAt(view.state.selection.main.head).text)?.[1];
+    const cursorLine = view.state.doc.lineAt(view.state.selection.main.head).text;
+    const prefix = lineId(cursorLine);
+    const id = prefix && cursorLine.slice(prefix.start, prefix.end);
     view.dispatch(rewriteSpec(before, text));
     const index = id ? lines.findIndex((l) => l.trimStart().startsWith(id)) : -1;
     view.dispatch({ selection: EditorSelection.cursor(cursorAt(view.state.doc, index === -1 ? Math.min(at.line, lines.length - 1) : index, at.col)) });

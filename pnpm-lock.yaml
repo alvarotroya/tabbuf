@@ -163,7 +163,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@replit/codemirror-vim-core@0.1.0': cf368d66ef07e4809ebd1c2c30dce0ca06a172f75281094c8ce57d08a5eecff8
+  '@replit/codemirror-vim-core@0.1.0': ca8d78826bbb09c34b8fe896729b67b1d3b9ffff5b4647ca3aab2e2c597989df
 
 importers:
 
@@ -3228,7 +3228,7 @@ snapshots:
     optionalDependencies:
       yauzl: 3.4.0
 
-  '@replit/codemirror-vim-core@0.1.0(patch_hash=cf368d66ef07e4809ebd1c2c30dce0ca06a172f75281094c8ce57d08a5eecff8)': {}
+  '@replit/codemirror-vim-core@0.1.0(patch_hash=ca8d78826bbb09c34b8fe896729b67b1d3b9ffff5b4647ca3aab2e2c597989df)': {}
 
   '@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
     dependencies:
@@ -3237,7 +3237,7 @@ snapshots:
       '@codemirror/search': 6.7.3
       '@codemirror/state': 6.7.6
       '@codemirror/view': 6.44.2
-      '@replit/codemirror-vim-core': 0.1.0(patch_hash=cf368d66ef07e4809ebd1c2c30dce0ca06a172f75281094c8ce57d08a5eecff8)
+      '@replit/codemirror-vim-core': 0.1.0(patch_hash=ca8d78826bbb09c34b8fe896729b67b1d3b9ffff5b4647ca3aab2e2c597989df)
 
   '@rolldown/binding-android-arm-eabi@1.4.0':
     optional: true

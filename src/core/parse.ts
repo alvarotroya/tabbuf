@@ -43,7 +43,7 @@ export function parseLine(raw: string, line: number): ParsedLine | LineError {
 
   if (bookmarkId !== undefined) {
     // A bookmark folder put here becomes a new tab group, its bookmarks the group's tabs.
-    if (!text.includes(URL_SEP) && text.endsWith('/') && normalizeUrl(text) === undefined) {
+    if (isFolderText(text)) {
       return { kind: 'header', line, name: text.slice(0, -1).trim() };
     }
     return { kind: 'tab', line, indented: indent.length > 0, bookmarkId, text, ...splitUrl(m[5] ?? '') };
@@ -102,6 +102,29 @@ export function parse(text: string): { lines: ParsedLine[]; errors: LineError[] 
 }
 
 const OPENABLE_SCHEMES = ['http:', 'https:', 'file:', 'ftp:', 'chrome:', 'chrome-extension:', 'about:', 'view-source:'];
+
+/**
+ * Whether a line's text, without a tab character, names a folder: it ends in `/` and is not a
+ * URL. A bare domain such as `github.com/` counts as a folder; `github.com/docs/` and
+ * `https://github.com/` are URLs.
+ */
+export function isFolderText(text: string): boolean {
+  if (text.includes(URL_SEP) || !text.endsWith('/')) return false;
+  return normalizeUrl(text) === undefined || (/^[\w.-]+\/$/.test(text) && !/^(localhost|127\.)/.test(text));
+}
+
+const BOOKMARK_ONLY_SCHEMES = ['javascript:', 'mailto:', 'tel:', 'data:', 'place:'];
+
+/**
+ * A bookmark's URL: anything a tab can open, and addresses only bookmarks hold, such as
+ * bookmarklets and Firefox's `place:` queries.
+ */
+export function normalizeBookmarkUrl(input: string): string | undefined {
+  const text = input.trim();
+  const scheme = /^[a-z][a-z0-9+.-]*:/i.exec(text)?.[0].toLowerCase();
+  if (scheme && BOOKMARK_ONLY_SCHEMES.includes(scheme)) return text;
+  return normalizeUrl(text);
+}
 
 /** Accepts full URLs and bare domains such as `example.com/path`. */
 export function normalizeUrl(input: string): string | undefined {

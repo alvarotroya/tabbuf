@@ -1,5 +1,5 @@
 import { BOOKMARK_ID } from '../ids';
-import { normalizeUrl } from '../parse';
+import { isFolderText, normalizeBookmarkUrl } from '../parse';
 import { INDENT, URL_SEP, displayUrl, type View } from '../render';
 import { SEPARATOR } from './render';
 import type { LineError } from '../types';
@@ -50,7 +50,7 @@ export function folderName(text: string): string {
 
 /** Whether a new line, without id, is a folder: it ends in `/` and is not a URL. */
 export function isNewFolder(text: string): boolean {
-  return !text.includes(URL_SEP) && text.endsWith('/') && normalizeUrl(text) === undefined;
+  return isFolderText(text);
 }
 
 export function splitFields(text: string): { title: string; url?: string } {
@@ -86,7 +86,7 @@ export function readBookmarkLine(
   const out: { title?: string; url?: string } = {};
   if (title !== info.title) out.title = title;
   if (url !== undefined && url !== renderedUrl) {
-    const valid = normalizeUrl(url);
+    const valid = normalizeBookmarkUrl(url);
     if (!valid) return { line, message: url ? `"${url}" is not a URL` : 'The URL is empty' };
     out.url = valid;
   }

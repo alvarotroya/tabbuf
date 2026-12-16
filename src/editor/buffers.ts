@@ -15,6 +15,7 @@ export async function switchTo(app: EditorApp, name: 'tabs' | 'bookmarks', path?
   const { bookmarks } = app;
   if (name === 'tabs') {
     if (app.active === 'tabs') return;
+    await afterVimCommand();
     app.active = 'tabs';
     bookmarks.parked = swapState(app, app.parkedTabs!);
     app.parkedTabs = undefined;
@@ -36,6 +37,7 @@ export async function switchTo(app: EditorApp, name: 'tabs' | 'bookmarks', path?
     app.view.dispatch({ selection: EditorSelection.cursor(cursorAt(app.view.state.doc, 0)) });
   } else {
     if (app.active === 'bookmarks') return;
+    await afterVimCommand();
     app.active = 'bookmarks';
     app.parkedTabs = swapState(app, bookmarks.parked!);
     bookmarks.parked = undefined;
@@ -44,6 +46,14 @@ export async function switchTo(app: EditorApp, name: 'tabs' | 'bookmarks', path?
   app.view.focus();
   if (!quiet) showMessage(app, app.active === 'tabs' ? 'Tabs' : `${bookmarks.name()}: Ctrl-^ goes back to tabs`);
   if (app.active === 'tabs' && app.stale && !isModified(app)) await reload(app);
+}
+
+/**
+ * Let the Vim command that asked for a switch (`:e tabs`, Ctrl-^) finish first: it still
+ * works on the editor's adapter, which swapping the state replaces.
+ */
+function afterVimCommand(): Promise<void> {
+  return new Promise((resolve) => queueMicrotask(resolve));
 }
 
 /** Ctrl-^ and :e #: the other buffer. */

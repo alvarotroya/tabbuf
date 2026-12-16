@@ -1,5 +1,5 @@
 diff --git a/vim.js b/vim.js
-index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..857bd505b39fad1d257a35b36fe494f17edfc581 100644
+index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..df30e3625627debfb9f02e804e3cf939d9032ef5 100644
 --- a/vim.js
 +++ b/vim.js
 @@ -2151,7 +2151,7 @@ export function initVim(CM) {
@@ -75,13 +75,19 @@ index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..857bd505b39fad1d257a35b36fe494f1
      if (innerWord && /\s/.test(line.charAt(idx))) {
        test = function(/** @type {string} */ ch) { return /\s/.test(ch); };
      } else {
-@@ -5723,7 +5743,8 @@ export function initVim(CM) {
- 
-       inputStream.eatSpace();
+@@ -5725,7 +5745,14 @@ export function initVim(CM) {
        // Parse command name.
--      var commandMatch = inputStream.match(/^(\w+|!!|@@|[!#&*<=>@~])/);
-+      // Command names are letters only, so :m0 is :m with address 0, as in Vim.
-+      var commandMatch = inputStream.match(/^([a-zA-Z]+|\w+|!!|@@|[!#&*<=>@~])/);
+       var commandMatch = inputStream.match(/^(\w+|!!|@@|[!#&*<=>@~])/);
        if (commandMatch) {
-         result.commandName = commandMatch[1];
+-        result.commandName = commandMatch[1];
++        var commandName = commandMatch[1];
++        // As in Vim, `:m0` is `:m` with the argument `0`, unless a command is named `m0`.
++        var withNumber = /^([a-zA-Z]+)(\d+)$/.exec(commandName);
++        if (withNumber && !this.matchCommand_(commandName) && this.matchCommand_(withNumber[1])) {
++          commandName = withNumber[1];
++          inputStream.backUp(withNumber[2].length);
++        }
++        result.commandName = commandName;
        } else {
+         result.commandName = (inputStream.match(/.*/) || [""])[0];
+       }
