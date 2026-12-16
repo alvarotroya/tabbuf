@@ -3,7 +3,8 @@
 [![CI](https://github.com/alvarotroya/tabspoon/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/alvarotroya/tabspoon/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/github/license/alvarotroya/tabspoon)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/alvarotroya/tabspoon)](https://github.com/alvarotroya/tabspoon/releases/latest)
-<!-- Store badge, once published:
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/alvarotroya/tabspoon/badge)](https://scorecard.dev/viewer/?uri=github.com/alvarotroya/tabspoon)
+<!-- Store badge, once published. Keep at most four badges: drop the release badge when adding it.
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/<extension-id>)](https://chromewebstore.google.com/detail/<extension-id>)
 -->
 
