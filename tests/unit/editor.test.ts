@@ -273,32 +273,112 @@ describe('editor setup', () => {
   });
 });
 
+const FOLDED_DOC = ['/b1 Bar/', '    /b2 Work/', '        /b3 Jira', '        /b4 CI', '    /b5 Weather'].join('\n');
+
+/** An editor on FOLDED_DOC with Work/ folded and the cursor on it, wired as main.ts does. */
+async function foldedEditor(): Promise<EditorView> {
+  const { folding, foldedEnd, foldLines } = await import('../../entrypoints/manager/folding');
+  const v = new EditorView({
+    parent: document.body,
+    state: EditorState.create({ doc: FOLDED_DOC, extensions: [vim({ status: false }), history(), folding(), indentUnit.of('    ')] }),
+  });
+  v.dispatch({ effects: foldLines(v.state, (t) => t.includes('/b2 ')) });
+  (getCM(v) as unknown as { foldedEnd: (l: number) => number }).foldedEnd = (l) => foldedEnd(v.state, l);
+  cursorOn(v, 2, 8);
+  view = v;
+  return v;
+}
+
 describe('closed folds', () => {
   it('dd, yy and >> take a closed fold as a whole', async () => {
-    const { folding, foldedEnd, foldLines } = await import('../../entrypoints/manager/folding');
-    const doc = ['/b1 Bar/', '    /b2 Work/', '        /b3 Jira', '        /b4 CI', '    /b5 Weather'].join('\n');
-    const make = () => {
-      const v = new EditorView({ parent: document.body, state: EditorState.create({ doc, extensions: [vim({ status: false }), history(), folding(), indentUnit.of('    ')] }) });
-      v.dispatch({ effects: foldLines(v.state, (t) => t.includes('/b2 ')) });
-      (getCM(v) as unknown as { foldedEnd: (l: number) => number }).foldedEnd = (l) => foldedEnd(v.state, l);
-      cursorOn(v, 2, 8);
-      view = v;
-      return v;
-    };
-    let v = make();
+    const { foldedEnd } = await import('../../entrypoints/manager/folding');
+    let v = await foldedEditor();
     expect(foldedEnd(v.state, 1)).toBe(3);
     keys(v, 'd', 'd');
     expect(v.state.doc.toString()).toBe('/b1 Bar/\n    /b5 Weather');
     v.destroy();
 
-    v = make();
+    v = await foldedEditor();
     keys(v, 'y', 'y', 'G', 'p');
     expect(v.state.doc.lines).toBe(8);
     expect(line(v, 8)).toBe('        /b4 CI');
     v.destroy();
 
-    v = make();
+    v = await foldedEditor();
     keys(v, '>', '>');
     expect(v.state.doc.toString().split('\n').slice(1, 4)).toEqual(['        /b2 Work/', '            /b3 Jira', '            /b4 CI']);
+  });
+
+  // p and ]p put between the folder and its hidden contents (manual test, 2026-12-16).
+  it('p on a closed fold puts after the fold, as Vim does', async () => {
+    const v = await foldedEditor();
+    cursorOn(v, 5, 8);
+    keys(v, 'y', 'y');
+    cursorOn(v, 2, 8);
+    keys(v, 'p');
+    expect(v.state.doc.toString().split('\n')).toEqual([
+      '/b1 Bar/',
+      '    /b2 Work/',
+      '        /b3 Jira',
+      '        /b4 CI',
+      '    /b5 Weather',
+      '    /b5 Weather',
+    ]);
+  });
+
+  it(']p on a closed fold puts after the fold at the folder\'s indentation', async () => {
+    const v = await foldedEditor();
+    cursorOn(v, 1, 4);
+    keys(v, 'y', 'y');
+    cursorOn(v, 2, 8);
+    keys(v, ']', 'p');
+    expect(v.state.doc.toString().split('\n')).toEqual([
+      '/b1 Bar/',
+      '    /b2 Work/',
+      '        /b3 Jira',
+      '        /b4 CI',
+      '    /b1 Bar/',
+      '    /b5 Weather',
+    ]);
+  });
+});
+
+describe('undo steps in insert mode', () => {
+  async function undoEditor(): Promise<EditorView> {
+    const { insertUndoGroups } = await import('../../entrypoints/manager/undoGroups');
+    const v = new EditorView({
+      parent: document.body,
+      state: EditorState.create({ doc: FOLDED_DOC, extensions: [vim({ status: false }), insertUndoGroups(), history(), indentUnit.of('    ')] }),
+    });
+    view = v;
+    return v;
+  }
+  /** Types as the browser does: one input transaction per character. */
+  async function type(v: EditorView, text: string) {
+    await Promise.resolve(); // the insert-mode effect is sent after the mode change
+    for (const ch of text) v.dispatch({ ...v.state.replaceSelection(ch), userEvent: 'input.type' });
+  }
+
+  it('one u undoes a cw with what was typed', async () => {
+    const v = await undoEditor();
+    cursorOn(v, 2, 8);
+    keys(v, 'c', 'w');
+    await type(v, 'Job');
+    keys(v, '<Esc>');
+    expect(line(v, 2)).toBe('    /b2 Job/');
+    keys(v, 'u');
+    expect(line(v, 2)).toBe('    /b2 Work/');
+  });
+
+  it('an insert is its own undo step, apart from the edit before it', async () => {
+    const v = await undoEditor();
+    cursorOn(v, 5, 8);
+    keys(v, 'd', 'd');
+    cursorOn(v, 1, 8);
+    keys(v, 'i');
+    await type(v, 'My ');
+    keys(v, '<Esc>');
+    keys(v, 'u');
+    expect(v.state.doc.toString()).toBe(FOLDED_DOC.split('\n').slice(0, 4).join('\n'));
   });
 });

@@ -236,6 +236,26 @@ describe('bookmark buffer', () => {
     expect(changes(kept)).toEqual(['Move: → Vim tips: Bookmarks bar/Reading → Bookmarks bar', 'Delete: − Bookmarks bar/Reading/ (0 bookmarks)']);
   });
 
+  // The specific message used to appear only when the contents landed in an earlier sibling folder.
+  it('explains a deleted open folder line when its contents follow a top folder', () => {
+    // Work/ follows the top folder directly: its contents end up two levels under it.
+    expect(errors(lines().filter((x) => !/\/b10 /.test(x)))).toEqual([expect.stringMatching(/^1: The folder Work\/ was deleted/)]);
+  });
+
+  it('explains a deleted open folder line when its contents follow a bookmark', () => {
+    // Docs/ follows a bookmark at its own depth: its contents end up indented under that bookmark.
+    const t = folder('0', '', [
+      folder('1', 'Bookmarks bar', [
+        folder('10', 'Work', [bm('11', 'Jira', 'https://jira.example.com/'), folder('13', 'Docs', [bm('14', 'Spec', 'https://spec.example.com/')])]),
+      ]),
+      folder('2', 'Other bookmarks', []),
+    ]);
+    const r = renderBookmarks(t, { view: 'both' });
+    const text = r.text.split('\n').filter((x) => !/\/b13 /.test(x));
+    const out = planBookmarks(r, text.join('\n'), 'both');
+    expect(out.ok ? [] : out.errors.map((e) => `${e.line}: ${e.message}`)).toEqual([expect.stringMatching(/^3: The folder Docs\/ was deleted/)]);
+  });
+
   it('refuses changes to the top folders and lines outside them', () => {
     const l = lines();
     l[0] = '/b1 Toolbar/';

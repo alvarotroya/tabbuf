@@ -205,3 +205,132 @@ test.describe('bookmark buffer', () => {
     expect(Buffer.concat(text).toString()).toContain('<DT><A HREF="https://jira.example.com/"');
   });
 });
+
+/** Bugs found in the manual test of 2026-12-16. */
+test.describe('bookmark buffer: regressions', () => {
+  /** Console errors and uncaught exceptions on the page. */
+  const watchErrors = (page: Page) => {
+    const errors: string[] = [];
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    page.on('pageerror', (e) => errors.push(e.message));
+    return errors;
+  };
+
+  // A reload replaces the editor state, and with it Vim's adapter, which must be wired again.
+  test('dd on a closed fold still takes the whole fold after :w', async ({ sw, openManager }) => {
+    await seed(sw);
+    const page = await openManager();
+    await openBookmarks(page);
+    await keys(page, 'zR/Weather<CR>cwSunny<Esc>');
+    await writeAndConfirm(page);
+    await keys(page, 'gg/Work<CR>zcdd');
+    expect(await buffer(page)).not.toContain('        Jira|https://jira.example.com/');
+  });
+
+  test('the mode indicator follows Vim after :w', async ({ sw, openManager }) => {
+    await seed(sw);
+    const page = await openManager();
+    await openBookmarks(page);
+    await keys(page, 'zR/Weather<CR>cwSunny<Esc>');
+    await writeAndConfirm(page);
+    await keys(page, 'v');
+    await expect(page.locator('.tb-mode')).toHaveText('VISUAL', { timeout: 1000 });
+  });
+
+  // A buffer parked with Vim's panel open crashed the panel when brought back; afterwards `:`
+  // no longer opened the command line and keys were typed as text.
+  test('switching back after ]p keeps the editor working', async ({ sw, openTab, openManager }) => {
+    await seed(sw);
+    await openTab('Alpha');
+    const page = await openManager();
+    const errors = watchErrors(page);
+    await openBookmarks(page);
+    await page.keyboard.press('Control+^');
+    await keys(page, 'jyy');
+    await page.keyboard.press('Control+^');
+    await keys(page, ']p');
+    await page.keyboard.press('Control+^');
+    await keys(page, ':');
+    await expect(page.locator('.cm-vim-panel input')).toBeVisible({ timeout: 1000 });
+    expect(errors.filter((e) => e.includes('crashed'))).toEqual([]);
+  });
+
+  test('switching buffers after an unknown ex command keeps the editor working', async ({ sw, openManager }) => {
+    await seed(sw);
+    const page = await openManager();
+    const errors = watchErrors(page);
+    await openBookmarks(page);
+    await page.keyboard.press('Control+^');
+    await keys(page, ':nosuchcmd<CR>');
+    await page.keyboard.press('Control+^');
+    await page.keyboard.press('Control+^');
+    await keys(page, ':');
+    await expect(page.locator('.cm-vim-panel input')).toBeVisible({ timeout: 1000 });
+    expect(errors.filter((e) => e.includes('crashed'))).toEqual([]);
+  });
+
+  // Vim's jump list is global: a jump recorded in one buffer pointed past the end of the
+  // other, and the failed jump typed the key into the buffer.
+  test('G after switching from a longer bookmark buffer does not edit the tabs', async ({ sw, openTab, openManager }) => {
+    await seed(sw);
+    await openTab('Alpha');
+    const page = await openManager();
+    const errors = watchErrors(page);
+    await openBookmarks(page);
+    await keys(page, 'zRG');
+    await page.keyboard.press('Control+^');
+    await keys(page, 'G');
+    await expect(page.locator('.tb-status .tb-name')).toHaveText('tabbuf', { timeout: 1000 });
+    expect(errors.filter((e) => e.includes('RangeError'))).toEqual([]);
+  });
+
+  test('G after switching from tabs does not edit the bookmarks', async ({ sw, openTab, openManager }) => {
+    await seed(sw);
+    for (const t of ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta', 'Theta', 'Iota', 'Kappa']) await openTab(t);
+    const page = await openManager();
+    const errors = watchErrors(page);
+    await keys(page, 'G');
+    await keys(page, ':e bookmarks/Reading<CR>');
+    await expect(page.locator('.tb-status .tb-name')).toHaveText('bookmarks/Reading');
+    await keys(page, 'G');
+    await expect(page.locator('.tb-status .tb-name')).toHaveText('bookmarks/Reading', { timeout: 1000 });
+    expect(errors.filter((e) => e.includes('RangeError'))).toEqual([]);
+  });
+
+  // One u after cw left an empty folder name; a second u was needed.
+  test('one u undoes a cw on a folder name', async ({ sw, openManager }) => {
+    await seed(sw);
+    const page = await openManager();
+    await openBookmarks(page);
+    await keys(page, '2G^cwJob<Esc>');
+    expect((await buffer(page))[1]).toBe('    Job/');
+    await keys(page, 'u');
+    await expect.poll(async () => (await buffer(page))[1], { timeout: 1000 }).toBe('    Work/');
+  });
+
+  // Smaller issues from the same report.
+  test('Tab completes bookmark folders before the bookmark buffer was opened', async ({ sw, openManager }) => {
+    await seed(sw);
+    const page = await openManager();
+    await keys(page, ':e bookmarks/Bookmarks Bar/W<Tab>');
+    await expect(page.locator('.cm-vim-panel input')).toHaveValue('e bookmarks/Bookmarks Bar/Work', { timeout: 1000 });
+  });
+
+  test(':sort in the bookmark buffer says what it did', async ({ sw, openManager }) => {
+    await seed(sw);
+    const page = await openManager();
+    await openBookmarks(page);
+    await keys(page, ':sort<CR>');
+    await expect(page.locator('#message')).toContainText(/sort/i, { timeout: 1000 });
+  });
+
+  test('the stale notice with unsaved edits points to :e!, which is what works', async ({ sw, openManager }) => {
+    await seed(sw);
+    const page = await openManager();
+    await openBookmarks(page);
+    await keys(page, 'zR/Weather<CR>cwSunny<Esc>');
+    await sw.evaluate(() => chrome.bookmarks.create({ parentId: '1', title: 'Outside', url: 'https://outside.example.com/' }));
+    await expect(page.locator('.tb-stale')).toBeVisible();
+    await expect(page.locator('.tb-stale')).toContainText(':e!', { timeout: 1000 });
+  });
+});

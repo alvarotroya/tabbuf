@@ -91,9 +91,9 @@ Bookmarks bar/
 - Deleting an open folder's line while its contents stay is refused, so they cannot fall into the folder above by accident. Unindent them first (`<`) to keep them.
 - The top folders (Bookmarks bar, Other bookmarks) and bookmarks set by an administrator cannot be changed.
 - Deleted bookmarks are saved first; `:undowrite` puts the last write's deletions back as new lines, which `:w` recreates (with new IDs and today's date). The last 20 writes are kept.
-- `:e bookmarks/Work` edits one folder. `:sort` sorts within folders, folders first; `:dedup` and `:cleanurls` work as on tabs. `:export` saves a bookmarks HTML file.
+- `:e bookmarks/Work` edits one folder. `:sort` sorts within folders, folders first; `:dedup` keeps the first copy of each URL across all folders in the range; `:cleanurls` works as on tabs. `:export` saves a bookmarks HTML file.
 - `yy` on a tab line and `]p` in the bookmark buffer bookmarks the tab; `]p` of a bookmark line in the tab buffer opens it, and of a folder, opens a tab group. `]p` puts lines at the cursor line's indentation.
-- `Enter` on a bookmark opens it in a new tab; on a folder it opens or closes the fold.
+- `Enter` on a bookmark opens it in a new tab and closes the editor, unless something is unsaved; on a folder it opens or closes the fold.
 
 `:sort`, `:groupby`, `:dedup` and `:cleanurls` only rewrite the buffer, so you can check or undo the result; `:w` applies it. Sorting keeps tabs in their group and leaves pinned tabs at the top.
 

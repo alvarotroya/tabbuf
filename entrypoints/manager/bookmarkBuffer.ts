@@ -35,6 +35,8 @@ export interface BookmarkEnv {
   /** Whether the bookmark buffer is on screen. */
   active(): boolean;
   makeState(text: string, extensions: Extension): EditorState;
+  /** Put a new state on screen with Vim wired to it; returns the previous state. */
+  swapState(state: EditorState): EditorState;
   showMessage(text: string, kind?: 'info' | 'error'): void;
   confirm(title: string, sections: Section[]): Promise<boolean>;
   rewrite(fn: (lines: string[]) => { lines: string[]; message: string }): void;
@@ -120,6 +122,15 @@ export class BookmarkBuffer {
    * Read the tree and make a state for it, rooted at the folder `path` names if given.
    * Returns an error message instead when that fails.
    */
+  /**
+   * Read the tree for `:e bookmarks/` completion before the buffer is opened, if the
+   * permission is already held. Never asks for it.
+   */
+  async peek(): Promise<void> {
+    if (this.loaded || !(await chrome.permissions.contains({ permissions: ['bookmarks'] }))) return;
+    this.tree = await readBookmarks(api());
+  }
+
   async open(path?: string): Promise<EditorState | string> {
     this.tree = await readBookmarks(api());
     let rootId: string | undefined;
@@ -166,7 +177,7 @@ export class BookmarkBuffer {
     state = state.update({
       effects: [setBookmarkContext.of(this.context()), ...foldLines(state, (t) => foldedIds.has(/\/b(\d+) /.exec(t)?.[1]))],
     }).state;
-    view.setState(state);
+    this.env.swapState(state);
     const index = cursorId !== undefined ? this.base!.lines.indexOf(cursorId) : -1;
     this.env.jumpToLine(index !== -1 ? index : Math.min(cursorLine.number - 1, view.state.doc.lines - 1));
     view.dispatch({ effects: setBookmarkContext.of(this.context()) });
@@ -264,7 +275,12 @@ export class BookmarkBuffer {
 
   sort(from: number, to: number | undefined, key: BookmarkSortKey, reverse: boolean) {
     const view = this.bufferView();
-    this.env.rewrite((lines) => ({ lines: sortBookmarkLines(lines, from, to ?? lines.length - 1, { key, reverse }, this.base!.nodes, view), message: '' }));
+    this.env.rewrite((lines) => {
+      const out = sortBookmarkLines(lines, from, to ?? lines.length - 1, { key, reverse }, this.base!.nodes, view);
+      const changed = out.some((l, i) => l !== lines[i]);
+      const how = `by ${key}${reverse ? ', reversed' : ''}`;
+      return { lines: out, message: changed ? `Sorted ${how} within each folder, folders first. :w to apply` : `Already sorted ${how}` };
+    });
   }
 
   dedup(from: number, to: number | undefined) {

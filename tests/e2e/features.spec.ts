@@ -289,9 +289,14 @@ test.describe('URLs', () => {
       expect(lines).toContain(`${title}|example.org`);
       expect(lines).toContain(`Gamma|${site}/Gamma`);
       await keys(page, 'u');
+      // One u undoes the whole change, as in Vim.
+      expect(await buffer(page)).toContain(`${title}|${site}/${title === 'Alpha' ? 'Alpha/' : 'Beta_(x)'}`);
     }
+    // aW on the last WORD takes the whitespace before it, here the separator, and stops at the line end.
     await keys(page, 'gg/Beta<CR>$daW');
-    expect(await buffer(page)).toContain('Beta|');
+    const after = await buffer(page);
+    expect(after).toContain('Beta');
+    expect(after).toContain(`Gamma|${site}/Gamma`);
   });
 
   test(':cleanurls removes tracking parameters', async ({ context, sw, site, openManager }) => {

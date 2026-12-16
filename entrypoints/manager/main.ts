@@ -11,7 +11,7 @@ import {
   showPanel,
   type Panel,
 } from '@codemirror/view';
-import { Vim, getCM, vim } from '@replit/codemirror-vim';
+import { CodeMirror, Vim, getCM, vim } from '@replit/codemirror-vim';
 import { parseLine } from '../../src/core/parse';
 import { isSimple, planBuffer, readTabLine, rearrangedSince, type Change, type Plan } from '../../src/core/plan';
 import { render, viewOf, viewOptions, type LineRef, type Rendered, type View } from '../../src/core/render';
@@ -39,6 +39,7 @@ import { BookmarkBuffer } from './bookmarkBuffer';
 import { bookmarkContext } from './bookmarkDecorations';
 import { complete, cycle, type Item } from './complete';
 import { foldCommands, foldedEnd, folding } from './folding';
+import { insertUndoGroups } from './undoGroups';
 import { bufferExtensions, contextField, setContext, type DecorationContext } from './decorations';
 import {
   appliedMessage,
@@ -156,7 +157,7 @@ function updateBar() {
   const left = span('', 'tb-status-left');
   left.append(span(mode.toUpperCase(), `tb-mode tb-mode-${mode.split(' ')[0]}`));
   left.append(span(isModified() ? 'tabbuf [+]' : 'tabbuf', 'tb-name'));
-  if (stale) left.append(span('window changed · Ctrl-L reloads', 'tb-stale'));
+  if (stale) left.append(span(`window changed · ${isModified() ? ':e! reloads, dropping your edits' : 'Ctrl-L reloads'}`, 'tb-stale'));
   left.append(span(VIEW_NAMES[bufferView()], 'tb-view'));
   const hints = span('', 'tb-hints');
   hints.innerHTML = '<kbd>:w</kbd> apply · <kbd>q</kbd> close · <kbd>gd</kbd> URLs · <kbd>gD</kbd> titles · <kbd>g?</kbd> help';
@@ -183,7 +184,10 @@ function updateBookmarkBar() {
   const left = statusSpan('', 'tb-status-left');
   left.append(statusSpan(mode.toUpperCase(), `tb-mode tb-mode-${mode.split(' ')[0]}`));
   left.append(statusSpan(bookmarks.name() + (bookmarks.isModified() ? ' [+]' : ''), 'tb-name'));
-  if (bookmarks.stale) left.append(statusSpan('bookmarks changed · Ctrl-L reloads', 'tb-stale'));
+  if (bookmarks.stale) {
+    const how = bookmarks.isModified() ? ':e! reloads, dropping your edits' : 'Ctrl-L reloads';
+    left.append(statusSpan(`bookmarks changed · ${how}`, 'tb-stale'));
+  }
   left.append(statusSpan(VIEW_NAMES[bookmarks.bufferView()], 'tb-view'));
   const hints = statusSpan('', 'tb-hints');
   hints.innerHTML = '<kbd>:w</kbd> apply · <kbd>Ctrl-^</kbd> tabs · <kbd>za</kbd> fold · <kbd>g?</kbd> help';
@@ -318,8 +322,11 @@ function makeState(text: string, cursor: number, own: Extension): EditorState {
     doc: text,
     selection: EditorSelection.cursor(cursor),
     extensions: [
-      showPanel.of(statusPanel),
+      // Vim first: its plugin attaches view.cm, which the Vim panel needs when setState
+      // brings back a parked buffer whose `:` panel was open.
       vim({ status: false }),
+      insertUndoGroups(),
+      showPanel.of(statusPanel),
       history(),
       indentUnit.of('    '),
       EditorState.tabSize.of(4),
@@ -388,8 +395,7 @@ async function reload({ fresh = false, keepTab }: { fresh?: boolean; keepTab?: n
     view = new EditorView({ parent: $('editor'), state: createState(rendered.text, 0) });
     watchMode();
   } else if (fresh || view.state.doc.toString() !== rendered.text) {
-    view.setState(createState(rendered.text, 0));
-    watchMode();
+    swapState(createState(rendered.text, 0));
   }
   view.dispatch({
     effects: setContext.of(context()),
@@ -583,36 +589,58 @@ async function openBookmark(url: string) {
 async function switchTo(name: 'tabs' | 'bookmarks', path?: string, force = false, quiet = false) {
   if (name === 'tabs') {
     if (active === 'tabs') return;
-    bookmarks.parked = view.state;
     active = 'tabs';
-    view.setState(parkedTabs!);
+    bookmarks.parked = swapState(parkedTabs!);
     parkedTabs = undefined;
   } else if (!bookmarks.loaded || path !== undefined) {
     if (active === 'bookmarks' && bookmarks.isModified() && !force) {
       return showMessage('E37: No write since last change (add ! to override)', 'error');
     }
+    showMessage('Asking for permission to read and change your bookmarks…');
     if (!(await bookmarks.permitted())) {
       return showMessage('tabbuf needs permission to read and change your bookmarks. :e bookmarks asks again', 'error');
     }
     const state = await bookmarks.open(path || undefined);
     if (typeof state === 'string') return showMessage(state, 'error');
-    if (active === 'tabs') parkedTabs = view.state;
+    const previous = swapState(state);
+    if (active === 'tabs') parkedTabs = previous;
     active = 'bookmarks';
-    view.setState(state);
     view.dispatch({ selection: EditorSelection.cursor(cursorAt(view.state.doc, 0)) });
   } else {
     if (active === 'bookmarks') return;
-    parkedTabs = view.state;
     active = 'bookmarks';
-    view.setState(bookmarks.parked!);
+    parkedTabs = swapState(bookmarks.parked!);
     bookmarks.parked = undefined;
   }
-  watchMode();
-  setNumbers(numbers);
   updateBar();
   view.focus();
   if (!quiet) showMessage(active === 'tabs' ? 'Tabs' : `${bookmarks.name()}: Ctrl-^ goes back to tabs`);
   if (active === 'tabs' && stale && !isModified()) await reload();
+}
+
+/**
+ * Replace the editor's state, as a buffer switch or a reload does, and return the one it had.
+ * Vim's adapter is recreated by setState, so it is wired again here. Before that:
+ * - Vim's `:` panel is closed: a state brought back with the panel marked open shows an
+ *   empty panel, and `:` then has nowhere to put its input.
+ * - Positions the old adapter tracks (the jump list) are dropped: they are offsets into the
+ *   old document and would be read against the new one.
+ */
+function swapState(next: EditorState): EditorState {
+  const cm = getCM(view);
+  if (cm) {
+    if (cm.state.dialog) {
+      cm.state.dialog.remove();
+      cm.state.dialog = null;
+      CodeMirror.signal(cm, 'dialog');
+    }
+    for (const mark of Object.values((cm as unknown as { marks: Record<string, { offset: number | null }> }).marks)) mark.offset = null;
+  }
+  const previous = view.state;
+  view.setState(next);
+  watchMode();
+  setNumbers(numbers);
+  return previous;
 }
 
 function alternate() {
@@ -781,7 +809,11 @@ function defineVimCommands() {
     if (!key) return showMessage('Usage: :sort[!] [title|url|domain]', 'error');
     const [from, to] = range(p);
     if (active === 'bookmarks') return bookmarks.sort(from, to, key, bang(p));
-    rewrite((lines) => ({ lines: sortLines(lines, from, to ?? lines.length - 1, { key, reverse: bang(p) }, lookup), message: '' }));
+    rewrite((lines) => {
+      const out = sortLines(lines, from, to ?? lines.length - 1, { key, reverse: bang(p) }, lookup);
+      const how = `by ${key}${bang(p) ? ', reversed' : ''}`;
+      return { lines: out, message: out.some((l, i) => l !== lines[i]) ? `Sorted ${how}. :w to apply` : `Already sorted ${how}` };
+    });
   });
   Vim.defineEx('groupby', 'groupb', (_cm, p) => {
     if (tabsOnly(':groupby')) return;
@@ -958,6 +990,8 @@ function setupCompletion() {
         e.stopPropagation();
         if (!state || state.input !== input) {
           const r = complete(input.value, themes, bookmarks.tree ? folderPaths(bookmarks.tree) : []);
+          // Keep the folder list current for the next Tab while the bookmark buffer is not open.
+          if (!bookmarks.loaded) void bookmarks.peek();
           if (r.items.length === 0) return hide();
           if (r.items.length === 1) {
             input.value = r.head + r.items[0]!.value;
@@ -1030,6 +1064,7 @@ async function main() {
     {
       view: () => view,
       active: () => active === 'bookmarks',
+      swapState,
       makeState: (text, own) =>
         makeState(text, 0, [
           EditorView.contentAttributes.of({ 'aria-label': 'Bookmarks buffer' }),
@@ -1058,6 +1093,7 @@ async function main() {
   popupWindowId = self?.windowId;
   defineVimCommands();
   setupCompletion();
+  void bookmarks.peek();
   await reload();
   view.focus();
   watchWindow();

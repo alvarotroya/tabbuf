@@ -100,6 +100,10 @@ export function findFolder(root: BookmarkNode, path: string): BookmarkNode | und
   return best?.node;
 }
 
+function deletedFolderMessage(title: string): string {
+  return `The folder ${title}/ was deleted but this line was in it. Delete its contents too, or unindent them (<<) to keep them`;
+}
+
 /** Every folder's path below the top, such as `Bookmarks bar/Work`, for completion. */
 export function folderPaths(root: BookmarkNode): string[] {
   const out: string[] = [];
@@ -342,6 +346,10 @@ export function planBookmarks(
   let topIndex = 0;
   let syncing = false;
   const raw = text.split('\n');
+  /** IDs still in the buffer, to tell a deleted folder line from a mis-indented one. */
+  const present = new Set(raw.map((r) => /^\s*\/b(\d+) /.exec(r)?.[1]).filter((id): id is string => id !== undefined));
+  /** Deleted folders already reported, so their other lines do not repeat the error. */
+  const reported = new Set<string>();
 
   const keyOf = (ref: Ref) => ('id' in ref ? `id:${ref.id}` : `new:${ref.key}`);
   const addFolder = (ref: Ref) => {
@@ -380,6 +388,12 @@ export function planBookmarks(
     }
 
     if (l.depth > stack.length) {
+      const was = l.id !== undefined ? base.nodes.get(base.nodes.get(l.id)?.parentId ?? '') : undefined;
+      if (was?.folder && was.depth > 0 && !present.has(was.id)) {
+        if (!reported.has(was.id)) errors.push({ line: i, message: deletedFolderMessage(was.title) });
+        reported.add(was.id);
+        continue;
+      }
       errors.push({
         line: i,
         message: stack.length === 0 ? 'No top folder above this line' : 'Indented under a bookmark or more than one level. Only folders (lines ending in /) hold other lines',
@@ -512,7 +526,7 @@ export function planBookmarks(
       if (now !== undefined && earlierSiblings.has(now)) {
         errors.push({
           line: lineOf.get(c.id)!,
-          message: `The folder ${n.title}/ was deleted but this line was in it. Delete its contents too, or unindent them (<<) to keep them`,
+          message: deletedFolderMessage(n.title),
         });
         break;
       }
