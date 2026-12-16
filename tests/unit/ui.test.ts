@@ -13,7 +13,7 @@ import {
   rewriteSpec,
   scrollAmount,
   uncaughtMessage,
-} from '../../entrypoints/manager/ui';
+} from '../../src/editor/ui';
 
 function planOf(changes: Change[], extra: Partial<Plan> = {}): Plan {
   return {

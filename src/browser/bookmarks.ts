@@ -1,4 +1,6 @@
-import { saveNode, type BookmarkNode, type BookmarkPlan, type JournalEntry, type NodeInfo } from '../core/bookmarks';
+import { saveNode, type JournalEntry } from '../core/bookmarks/journal';
+import type { BookmarkPlan } from '../core/bookmarks/plan';
+import type { BookmarkNode, NodeInfo } from '../core/bookmarks/types';
 
 /** The `chrome.bookmarks` calls Tabspoon makes; tests pass a fake. */
 export interface BookmarksApi {

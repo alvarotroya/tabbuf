@@ -1,7 +1,7 @@
 import { codeFolding, foldEffect, foldService, foldable, foldedRanges, toggleFold, unfoldAll, unfoldEffect, foldCode, unfoldCode } from '@codemirror/language';
 import type { EditorState, Extension, StateEffect } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { INDENT } from '../../src/core/render';
+import { INDENT } from '../core/render';
 
 const indentOf = (text: string) => text.length - text.trimStart().length;
 

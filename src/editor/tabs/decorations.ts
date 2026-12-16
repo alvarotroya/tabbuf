@@ -1,10 +1,10 @@
 import { EditorSelection, EditorState, StateEffect, StateField, Transaction, type Extension, type Range, type Text } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
-import { parseLine } from '../../src/core/parse';
-import { readTabLine } from '../../src/core/plan';
-import { URL_SEP, type View } from '../../src/core/render';
-import { duplicateKey } from '../../src/core/transforms';
-import type { GroupState, LineError, TabState } from '../../src/core/types';
+import { parseLine } from '../../core/parse';
+import { readTabLine } from '../../core/plan';
+import { URL_SEP, type View } from '../../core/render';
+import { duplicateKey } from '../../core/transforms';
+import type { GroupState, LineError, TabState } from '../../core/types';
 
 /** What the decorations need to know about the window. */
 export interface DecorationContext {

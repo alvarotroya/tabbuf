@@ -1,0 +1,50 @@
+import { EditorSelection } from '@codemirror/state';
+import { cursorAt } from './cursor';
+import { showMessage } from './dialogs';
+import type { EditorApp } from './state';
+import { updateBar } from './status';
+import { reload } from './tabs/buffer';
+import { isModified } from './tabs/model';
+import { swapState } from './vim';
+
+/**
+ * Put the tab or bookmark buffer on screen. The bookmark buffer is read, after asking for the
+ * permission, the first time or when `path` names a folder to root it at.
+ */
+export async function switchTo(app: EditorApp, name: 'tabs' | 'bookmarks', path?: string, force = false, quiet = false) {
+  const { bookmarks } = app;
+  if (name === 'tabs') {
+    if (app.active === 'tabs') return;
+    app.active = 'tabs';
+    bookmarks.parked = swapState(app, app.parkedTabs!);
+    app.parkedTabs = undefined;
+  } else if (!bookmarks.loaded || path !== undefined) {
+    if (app.active === 'bookmarks' && bookmarks.isModified() && !force) {
+      return showMessage(app, 'E37: No write since last change (add ! to override)', 'error');
+    }
+    showMessage(app, 'Asking for permission to read and change your bookmarks…');
+    if (!(await bookmarks.permitted())) {
+      return showMessage(app, 'Tabspoon needs permission to read and change your bookmarks. :e bookmarks asks again', 'error');
+    }
+    const state = await bookmarks.open(path || undefined);
+    if (typeof state === 'string') return showMessage(app, state, 'error');
+    const previous = swapState(app, state);
+    if (app.active === 'tabs') app.parkedTabs = previous;
+    app.active = 'bookmarks';
+    app.view.dispatch({ selection: EditorSelection.cursor(cursorAt(app.view.state.doc, 0)) });
+  } else {
+    if (app.active === 'bookmarks') return;
+    app.active = 'bookmarks';
+    app.parkedTabs = swapState(app, bookmarks.parked!);
+    bookmarks.parked = undefined;
+  }
+  updateBar(app);
+  app.view.focus();
+  if (!quiet) showMessage(app, app.active === 'tabs' ? 'Tabs' : `${bookmarks.name()}: Ctrl-^ goes back to tabs`);
+  if (app.active === 'tabs' && app.stale && !isModified(app)) await reload(app);
+}
+
+/** Ctrl-^ and :e #: the other buffer. */
+export function alternate(app: EditorApp) {
+  void switchTo(app, app.active === 'tabs' ? 'bookmarks' : 'tabs');
+}
