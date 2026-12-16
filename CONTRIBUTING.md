@@ -117,6 +117,8 @@ Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
 
 Common types are `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `ci` and `chore`. Keep each commit to one logical change. A `!` after the type, or a `BREAKING CHANGE:` footer, marks a breaking change.
 
+Pull requests are squash-merged, and the pull request title becomes the commit on `main`. Give the title the same `<type>(<optional scope>): <summary>` form.
+
 The commit messages are the release notes: [CHANGELOG.md](CHANGELOG.md) is generated from them, so do not edit it by hand.
 
 ## Releases
