@@ -32,7 +32,7 @@ import {
 } from '../../src/core/transforms';
 import { DEFAULTS, applyLook, loadSettings, onSettingsChanged, saveSettings, type Settings } from '../../src/settings';
 import { SYSTEM_THEME, THEMES, themeById } from '../../src/themes';
-import { bufferExtensions, setContext, type DecorationContext } from './decorations';
+import { bufferExtensions, contextField, setContext, type DecorationContext } from './decorations';
 
 const params = new URLSearchParams(location.search);
 const isPopup = params.has('window');
@@ -138,11 +138,21 @@ const statusPanel = (): Panel => {
   };
 };
 
+/** Room kept for the URL and badges when sizing the title column, in characters. */
+const URL_ROOM = 50;
+
+/**
+ * Widest title column: whatever leaves room for URLs in this window, up to
+ * --tb-title-width. Titles longer than the column push their URL further right.
+ */
 function titleWidth(): number {
-  return Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue('--tb-title-width')) || 56;
+  const cap = Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue('--tb-title-width')) || 80;
+  if (!view) return cap;
+  const columns = Math.floor((view.scrollDOM.clientWidth - 96) / view.defaultCharacterWidth);
+  return Math.max(24, Math.min(cap, columns - URL_ROOM));
 }
 
-function context(errors: LineError[] = []): DecorationContext {
+function context(errors: LineError[] = view?.state.field(contextField).errors ?? []): DecorationContext {
   return {
     tabs: new Map(base.tabs.map((t) => [t.id, t])),
     groups: new Map(base.groups.map((g) => [g.id, g])),
@@ -168,6 +178,13 @@ function setNumbers(next: typeof numbers) {
   numbers = next;
   view.dispatch({ effects: numbersCompartment.reconfigure(lineNumberExtension()) });
 }
+
+/** The title column depends on the editor's width, known only after layout. */
+const fitTitles = EditorView.updateListener.of((u) => {
+  if (!u.geometryChanged) return;
+  const width = titleWidth();
+  if (width !== u.state.field(contextField).titleWidth) queueMicrotask(() => view.dispatch({ effects: setContext.of(context()) }));
+});
 
 /** Relative numbers depend on the cursor line; redraw them when it changes. */
 const relativeNumbers = EditorView.updateListener.of((u) => {
@@ -237,6 +254,7 @@ function createState(text: string, cursor: number): EditorState {
       placeholder('No other tabs in this window. Type a URL on a new line and :w to open it'),
       numbersCompartment.of(lineNumberExtension()),
       relativeNumbers,
+      fitTitles,
       bufferExtensions(refused),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) {
@@ -764,6 +782,7 @@ async function main() {
     if (isModified() && !closing) e.preventDefault();
   });
   window.addEventListener('focus', () => view.focus());
+
   // The Vim prompt returns focus to the buffer before running the command. If the command
   // throws (an invalid pattern in :s), Enter's default action would then split a line.
   window.addEventListener(

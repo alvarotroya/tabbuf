@@ -1,0 +1,14 @@
+diff --git a/vim.js b/vim.js
+index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..406b57703c3cb5b6bf17ec094ea90cb81aa2c945 100644
+--- a/vim.js
++++ b/vim.js
+@@ -4034,7 +4034,8 @@ export function initVim(CM) {
+     var wordOnNextLine;
+     // Seek to first word or non-whitespace character, depending on if
+     // noSymbol is true.
+-    var test = noSymbol ? wordCharTest[0] : bigWordCharTest [0];
++    // A WORD starts at any non-blank character, so iW/aW work on a WORD ending in a symbol.
++    var test = noSymbol && !bigWord ? wordCharTest[0] : bigWordCharTest [0];
+     if (innerWord && /\s/.test(line.charAt(idx))) {
+       test = function(/** @type {string} */ ch) { return /\s/.test(ch); };
+     } else {

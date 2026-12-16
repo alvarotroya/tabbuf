@@ -21,7 +21,7 @@ export interface DecorationContext {
 export const setContext = StateEffect.define<DecorationContext>();
 
 export const contextField = StateField.define<DecorationContext>({
-  create: () => ({ tabs: new Map(), groups: new Map(), titles: new Map(), urls: new Map(), errors: [], titleWidth: 56 }),
+  create: () => ({ tabs: new Map(), groups: new Map(), titles: new Map(), urls: new Map(), errors: [], titleWidth: 80 }),
   update(value, tr) {
     for (const e of tr.effects) if (e.is(setContext)) return e.value;
     if (tr.docChanged && value.errors.length > 0) return { ...value, errors: [] };
@@ -245,21 +245,29 @@ function build(doc: Text, ctx: DecorationContext): DecorationSet {
   return Decoration.set(ranges, true);
 }
 
+/** Only replaced text (the hidden id, the tab character) is skipped as a unit; marked URL text is not. */
+function atomicOf(set: DecorationSet): DecorationSet {
+  return set.update({ filter: (from, to, d) => from < to && d.spec.widget !== undefined });
+}
+
 const decorations = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
+    atomic: DecorationSet;
     constructor(view: EditorView) {
       this.decorations = build(view.state.doc, view.state.field(contextField));
+      this.atomic = atomicOf(this.decorations);
     }
     update(u: ViewUpdate) {
       if (u.docChanged || u.startState.field(contextField) !== u.state.field(contextField)) {
         this.decorations = build(u.state.doc, u.state.field(contextField));
+        this.atomic = atomicOf(this.decorations);
       }
     }
   },
   {
     decorations: (v) => v.decorations,
-    provide: (p) => EditorView.atomicRanges.of((view) => view.plugin(p)?.decorations ?? Decoration.none),
+    provide: (p) => EditorView.atomicRanges.of((view) => view.plugin(p)?.atomic ?? Decoration.none),
   },
 );
 

@@ -46,7 +46,7 @@ export const test = base.extend<Fixtures, { serverPort: number }>({
   context: async ({}, use) => {
     const context = await chromium.launchPersistentContext('', {
       channel: 'chromium',
-      headless: true,
+      headless: process.env.HEADED !== '1',
       args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
     });
     await use(context);

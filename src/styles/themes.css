@@ -16,7 +16,7 @@
   --tb-min-width: 720px;
   --tb-max-width: 1400px;
   /* Widest title before the URL column starts, in characters. */
-  --tb-title-width: 56;
+  --tb-title-width: 80;
   --tb-radius: 8px;
 }
 

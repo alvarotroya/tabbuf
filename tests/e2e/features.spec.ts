@@ -247,6 +247,34 @@ test.describe('URLs', () => {
     expect(await buffer(page)).toContain(`Beta|${site}/Delta`);
   });
 
+  test('the cursor moves inside a URL like in any text', async ({ site, openTab, openManager }) => {
+    await openTab('Alpha');
+    const page = await openManager();
+    await keys(page, 'gg/Alpha<CR>$x');
+    expect(await buffer(page)).toContain(`Alpha|${site}/Alph`);
+    await keys(page, 'u0f/;;lD');
+    expect(await buffer(page)).toContain(`Alpha|${site}/`);
+  });
+
+  test('ciW at the end of a line replaces the URL, not the start of the next line', async ({ sw, site, openTab, openManager }) => {
+    await openTab('Alpha');
+    await openTab('Beta');
+    await openTab('Gamma');
+    await group(sw, ['Alpha', 'Beta'], 'G');
+    const page = await openManager();
+    // URLs ending in a symbol, as many real ones do.
+    await keys(page, ':%s#Alpha$#Alpha/#<CR>:%s#Beta$#Beta_(x)#<CR>');
+    for (const title of ['Alpha', 'Beta']) {
+      await keys(page, `gg/${title}<CR>$ciWexample.org<Esc>`);
+      const lines = await buffer(page);
+      expect(lines).toContain(`${title}|example.org`);
+      expect(lines).toContain(`Gamma|${site}/Gamma`);
+      await keys(page, 'u');
+    }
+    await keys(page, 'gg/Beta<CR>$daW');
+    expect(await buffer(page)).toContain('Beta|');
+  });
+
   test(':cleanurls removes tracking parameters', async ({ context, sw, site, openManager }) => {
     const tab = await context.newPage();
     await tab.goto(`${site}/Alpha?utm_source=x&id=1`);

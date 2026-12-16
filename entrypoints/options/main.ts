@@ -7,7 +7,7 @@ const VARIABLES: [string, string][] = [
   ['--tb-line-height', 'Line height of buffer lines (multiple of the font size)'],
   ['--tb-min-width', 'Narrowest editor column'],
   ['--tb-max-width', 'Widest editor column; longer lines scroll sideways'],
-  ['--tb-title-width', 'Widest title before the URL column, in characters (a number)'],
+  ['--tb-title-width', 'Widest title column before the URLs, in characters (a number); narrower windows use less'],
   ['--tb-radius', 'Corner radius of dialogs'],
   ['--tb-bg', 'Background'],
   ['--tb-surface', 'Dialog background'],
