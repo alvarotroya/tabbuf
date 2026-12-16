@@ -128,8 +128,7 @@ async function main() {
       void saveSettings({ customCss: css.value }).then(() => say('Saved'));
     }
   });
-  document.getElementById('shortcuts-link')!.addEventListener('click', (e) => {
-    e.preventDefault();
+  document.getElementById('shortcuts-link')!.addEventListener('click', () => {
     void chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
   });
   const [command] = (await chrome.commands.getAll()).filter((c) => c.name === 'open-manager');

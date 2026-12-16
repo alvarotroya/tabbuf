@@ -18,7 +18,7 @@
         <label class="choice"><input type="radio" name="openIn" value="popup" /> A floating popup window</label>
         <p class="muted">
           Shortcut: <kbd id="shortcut">Alt+Shift+O</kbd> ·
-          <a href="#" id="shortcuts-link">change it in Chrome's shortcut settings</a>
+          <button type="button" id="shortcuts-link" class="link">change it in Chrome's shortcut settings</button>
         </p>
       </section>
 
@@ -63,7 +63,7 @@
   --tb-accent: hotpink;
 }"></textarea>
         <div class="row">
-          <button id="reset" class="secondary">Clear</button>
+          <button type="button" id="reset" class="secondary">Clear</button>
           <span id="status" class="muted" role="status"></span>
         </div>
         <details>

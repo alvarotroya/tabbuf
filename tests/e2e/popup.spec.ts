@@ -21,7 +21,7 @@ test('the shortcut focuses the existing popup instead of opening another', async
   await openPopup(context, sw);
   await sw.evaluate(async () => {
     const [tab] = await chrome.tabs.query({ url: 'http://127.0.0.1/*' });
-    await (globalThis as any).openManager(tab!.windowId);
+    await globalThis.openManager(tab!.windowId);
   });
   const popups = await sw.evaluate(async () => (await chrome.windows.getAll({ windowTypes: ['popup'] })).length);
   expect(popups).toBe(1);

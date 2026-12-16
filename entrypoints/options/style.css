@@ -61,6 +61,14 @@ kbd {
   margin: 6px 0;
 }
 
+section > h3 {
+  margin: 16px 0 6px;
+  font-size: 0.85em;
+  color: var(--tb-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
 .themes h3 {
   margin: 14px 0 8px;
   font-size: 12px;
@@ -150,6 +158,14 @@ button {
   cursor: pointer;
 }
 
+button.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--tb-accent);
+  text-decoration: underline;
+}
+
 button.secondary {
   background: transparent;
   color: var(--tb-fg);
@@ -173,12 +189,4 @@ table {
 td {
   padding: 3px 16px 3px 0;
   vertical-align: top;
-}
-
-section > h3 {
-  margin: 16px 0 6px;
-  font-size: 0.85em;
-  color: var(--tb-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }

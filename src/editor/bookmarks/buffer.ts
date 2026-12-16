@@ -1,4 +1,4 @@
-import { EditorSelection, type EditorState, type Extension } from '@codemirror/state';
+import type { EditorState, Extension } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { getCM } from '@replit/codemirror-vim';
 import { applyBookmarkPlan, readBookmarks, storageJournal, type BookmarksApi } from '../../browser/bookmarks';

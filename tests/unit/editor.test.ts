@@ -9,7 +9,7 @@ import { render } from '../../src/core/render';
 import { NO_GROUP, type WindowState } from '../../src/core/types';
 
 // The decorations ask Chrome for favicon URLs.
-(globalThis as any).chrome = { runtime: { getURL: (p: string) => `chrome-extension://test${p}` } };
+(globalThis as { chrome?: unknown }).chrome = { runtime: { getURL: (p: string) => `chrome-extension://test${p}` } };
 
 const { atomicOf, build, bufferExtensions, clampedSelection, protectIds, setContext } = await import(
   '../../src/editor/tabs/decorations'
@@ -110,7 +110,7 @@ describe('Ex command names', () => {
   it('end at the first non-letter, so :m0 runs :m with address 0', () => {
     const v = editor();
     let seen: { argString?: string } | undefined;
-    (Vim as any).defineEx('tbprobe', 'tbp', (_cm: unknown, p: { argString?: string }) => (seen = p));
+    (Vim as unknown as { defineEx(name: string, short: string, fn: (cm: unknown, p: { argString?: string }) => void): void }).defineEx('tbprobe', 'tbp', (_cm: unknown, p: { argString?: string }) => (seen = p));
     Vim.handleEx(getCM(v)! as Parameters<typeof Vim.handleEx>[0], 'tbp0');
     expect(seen?.argString).toBe('0');
   });
@@ -236,7 +236,7 @@ describe('decorations', () => {
   /** Width in characters of the separator drawn for each line's tab character. */
   function separators(d = doc, titleWidth = 80) {
     const widths = new Map<number, string>();
-    build(d, context(titleWidth)).between(0, d.length, (from, to, deco: Decoration) => {
+    build(d, context(titleWidth)).between(0, d.length, (from, _to, deco: Decoration) => {
       const widget = deco.spec.widget as { width?: number; badge?: string } | undefined;
       if (widget?.width !== undefined) widths.set(d.lineAt(from).number, `${widget.width}${widget.badge ? ` ${widget.badge}` : ''}`);
     });
@@ -248,7 +248,7 @@ describe('decorations', () => {
     const ends = [...separators(doc2)].map(([n, w]) => {
       const text = doc2.line(n).text;
       const title = text.slice(0, text.indexOf('\t')).replace(/^(\s*)\/\d+ /, '$1');
-      return title.length + Number.parseInt(w);
+      return title.length + Number.parseInt(w, 10);
     });
     expect(new Set(ends).size).toBe(1);
     expect([...separators(doc2).values()].filter((w) => w.endsWith('dup ×2'))).toHaveLength(2);
@@ -257,7 +257,7 @@ describe('decorations', () => {
   it('cap the title column at the given width', () => {
     // Titles longer than the cap get only the gap (3) and room for the badge (10).
     const narrow = separators(doc, 10);
-    expect(Math.min(...[...narrow.values()].map((w) => Number.parseInt(w)))).toBe(13);
+    expect(Math.min(...[...narrow.values()].map((w) => Number.parseInt(w, 10)))).toBe(13);
   });
 
   it('mark an edited URL and an ignored title edit', () => {
