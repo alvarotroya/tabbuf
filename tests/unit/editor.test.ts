@@ -1,0 +1,246 @@
+// @vitest-environment jsdom
+import { history } from '@codemirror/commands';
+import { EditorSelection, EditorState, type Extension, type TransactionSpec } from '@codemirror/state';
+import { Decoration, EditorView } from '@codemirror/view';
+import { Vim, getCM, vim } from '@replit/codemirror-vim';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { render } from '../../src/core/render';
+import { NO_GROUP, type WindowState } from '../../src/core/types';
+
+// The decorations ask Chrome for favicon URLs.
+(globalThis as any).chrome = { runtime: { getURL: (p: string) => `chrome-extension://test${p}` } };
+
+const { atomicOf, build, bufferExtensions, clampedSelection, protectIds, setContext } = await import(
+  '../../entrypoints/manager/decorations'
+);
+
+beforeAll(() => {
+  // jsdom has no layout; CodeMirror only needs these to exist.
+  const rect = () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} });
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+  Range.prototype.getBoundingClientRect = rect as () => DOMRect;
+});
+
+const tab = (id: number, title: string, url: string, groupId = NO_GROUP) => ({ id, title, url, pinned: false, active: false, groupId });
+
+const state: WindowState = {
+  windowId: 1,
+  groups: [{ id: 9, title: 'Reading', color: 'cyan', collapsed: false }],
+  tabs: [
+    tab(11, 'Example Domain', 'https://example.com/?id=1'),
+    tab(12, 'Vim (text editor) - Wikipedia', 'https://en.wikipedia.org/wiki/Vim_(text_editor)', 9),
+    tab(13, 'Hacker News', 'https://news.ycombinator.com/', 9),
+    tab(14, 'GitHub - oil.nvim', 'https://github.com/stevearc/oil.nvim'),
+    tab(15, 'GitHub - oil.nvim', 'https://github.com/stevearc/oil.nvim'),
+  ],
+};
+const rendered = render(state);
+
+function context(titleWidth = 80) {
+  return {
+    tabs: new Map(state.tabs.map((t) => [t.id, t])),
+    groups: new Map(state.groups.map((g) => [g.id, g])),
+    titles: rendered.titles,
+    urls: rendered.urls,
+    errors: [],
+    titleWidth,
+  };
+}
+
+let view: EditorView | undefined;
+afterEach(() => {
+  view?.destroy();
+  view = undefined;
+});
+
+function editor(onRefused = () => {}): EditorView {
+  view = new EditorView({
+    parent: document.body,
+    state: EditorState.create({ doc: rendered.text, extensions: [vim({ status: false }), history(), bufferExtensions(onRefused)] }),
+  });
+  view.dispatch({ effects: setContext.of(context()) });
+  return view;
+}
+
+/** Sends Vim keys; text after `i`, `a`, `c…` must be inserted with `insert`. */
+function keys(v: EditorView, ...list: string[]) {
+  const cm = getCM(v)!;
+  for (const k of list) Vim.handleKey(cm, k, 'user');
+}
+
+const insert = (v: EditorView, text: string) => v.dispatch(v.state.replaceSelection(text));
+const line = (v: EditorView, n: number) => v.state.doc.line(n).text;
+const cursorOn = (v: EditorView, n: number, col: number) => v.dispatch({ selection: EditorSelection.cursor(v.state.doc.line(n).from + col) });
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+describe('Vim text objects on URLs', () => {
+  it.each([
+    ['ending in /', 4],
+    ['ending in )', 3],
+  ])('ciW at the end of a line replaces only the URL %s', (_what, n) => {
+    const v = editor();
+    const next = line(v, n + 1);
+    cursorOn(v, n, line(v, n).length - 1);
+    keys(v, 'c', 'i', 'W');
+    insert(v, 'https://example.org/');
+    keys(v, '<Esc>');
+    expect(line(v, n)).toMatch(/\thttps:\/\/example\.org\/$/);
+    expect(line(v, n + 1)).toBe(next);
+  });
+
+  it('daW at the end of a line deletes the URL and keeps the next line', () => {
+    const v = editor();
+    const next = line(v, 5);
+    cursorOn(v, 4, line(v, 4).length - 1);
+    keys(v, 'd', 'a', 'W');
+    expect(line(v, 4)).toBe('    /13 Hacker News');
+    expect(line(v, 5)).toBe(next);
+  });
+
+  it('$x deletes the last character of the URL', () => {
+    const v = editor();
+    cursorOn(v, 1, 0);
+    keys(v, '$', 'x');
+    expect(line(v, 1)).toBe('/11 Example Domain\thttps://example.com/?id=');
+  });
+});
+
+describe('hidden id protection', () => {
+  function apply(doc: string, spec: TransactionSpec) {
+    const refused = vi.fn();
+    const s = EditorState.create({ doc, extensions: [history(), protectIds(refused)] });
+    return { doc: s.update(spec).state.doc.toString(), refused };
+  }
+  const doc = '/12 Alpha\thttps://a.com/\n    /345 Beta\thttps://b.com/';
+
+  it('refuses edits inside an id', async () => {
+    const r = apply(doc, { changes: { from: 1, to: 2, insert: '9' } });
+    expect(r.doc).toBe(doc);
+    await settle();
+    expect(r.refused).toHaveBeenCalled();
+  });
+
+  it('refuses text typed in front of an id, also after indentation', () => {
+    expect(apply(doc, { changes: { from: 0, insert: 'X' } }).doc).toBe(doc);
+    const second = doc.indexOf('    /345');
+    expect(apply(doc, { changes: { from: second, insert: 'X' } }).doc).toBe(doc);
+  });
+
+  it('refuses a change that runs from one line into the next id', () => {
+    const end = doc.indexOf('\n');
+    expect(apply(doc, { changes: { from: end - 3, to: doc.indexOf('345') + 3 } }).doc).toBe(doc);
+  });
+
+  it('allows whole-line deletes, indenting, outdenting and title edits', () => {
+    const end = doc.indexOf('\n');
+    expect(apply(doc, { changes: { from: end, to: doc.length } }).doc).toBe('/12 Alpha\thttps://a.com/');
+    expect(apply(doc, { changes: { from: 0, insert: '    ' } }).doc).toBe('    ' + doc);
+    expect(apply(doc, { changes: { from: end + 1, to: end + 5 } }).doc).toBe('/12 Alpha\thttps://a.com/\n/345 Beta\thttps://b.com/');
+    expect(apply(doc, { changes: { from: 4, to: 9, insert: 'Gamma' } }).doc).toContain('/12 Gamma');
+  });
+
+  it('allows pasting whole lines above a line', () => {
+    expect(apply(doc, { changes: { from: 0, insert: '/77 New\n' } }).doc).toBe('/77 New\n' + doc);
+  });
+
+  it('refuses a substitution on digits through Vim', async () => {
+    const refused = vi.fn();
+    const v = editor(refused);
+    const before = v.state.doc.toString();
+    Vim.handleEx(getCM(v)! as Parameters<typeof Vim.handleEx>[0], '%s/1/2/');
+    await settle();
+    expect(v.state.doc.toString()).toBe(before);
+    expect(refused).toHaveBeenCalled();
+  });
+});
+
+describe('cursor next to hidden ids', () => {
+  const s = EditorState.create({ doc: '/11 One two\n/12 Three' });
+  const second = s.doc.line(2);
+
+  it('moves a cursor out of the id to the title', () => {
+    const inside = s.update({ selection: EditorSelection.cursor(second.from + 1) }).state;
+    expect(clampedSelection(inside)?.main.head).toBe(second.from + 4);
+  });
+
+  it('continues b from the start of a title to the last word of the previous line', () => {
+    const before = EditorSelection.single(second.from + 4);
+    const jumped = s.update({ selection: EditorSelection.cursor(second.from + 1) }).state;
+    expect(clampedSelection(jumped, before)?.main.head).toBe(s.doc.line(1).from + 8);
+  });
+
+  it('stops h at the start of the title', () => {
+    const before = EditorSelection.single(second.from + 4);
+    const stepped = s.update({ selection: EditorSelection.cursor(second.from + 3) }).state;
+    expect(clampedSelection(stepped, before)?.main.head).toBe(second.from + 4);
+  });
+
+  it('leaves a cursor in the title alone', () => {
+    expect(clampedSelection(s.update({ selection: EditorSelection.cursor(5) }).state)).toBeUndefined();
+  });
+});
+
+describe('decorations', () => {
+  const doc = EditorState.create({ doc: rendered.text }).doc;
+
+  it('make only the id and the tab character atomic, not the URL text', () => {
+    const atomic = atomicOf(build(doc, context()));
+    const ranges: [number, number][] = [];
+    atomic.between(0, doc.length, (from, to) => void ranges.push([from, to]));
+    for (const [from, to] of ranges) {
+      const text = doc.sliceString(from, to);
+      expect(text === '\t' || /^\/g?\d+ $/.test(text)).toBe(true);
+    }
+    expect(ranges.some(([from, to]) => doc.sliceString(from, to) === '\t')).toBe(true);
+  });
+
+  /** Width in characters of the separator drawn for each line's tab character. */
+  function separators(d = doc, titleWidth = 80) {
+    const widths = new Map<number, string>();
+    build(d, context(titleWidth)).between(0, d.length, (from, to, deco: Decoration) => {
+      const widget = deco.spec.widget as { width?: number; badge?: string } | undefined;
+      if (widget?.width !== undefined) widths.set(d.lineAt(from).number, `${widget.width}${widget.badge ? ` ${widget.badge}` : ''}`);
+    });
+    return widths;
+  }
+
+  it('line URLs up in one column, with duplicate badges in the gap', () => {
+    const doc2 = EditorState.create({ doc: rendered.text }).doc;
+    const ends = [...separators(doc2)].map(([n, w]) => {
+      const text = doc2.line(n).text;
+      const title = text.slice(0, text.indexOf('\t')).replace(/^(\s*)\/\d+ /, '$1');
+      return title.length + Number.parseInt(w);
+    });
+    expect(new Set(ends).size).toBe(1);
+    expect([...separators(doc2).values()].filter((w) => w.endsWith('dup ×2'))).toHaveLength(2);
+  });
+
+  it('cap the title column at the given width', () => {
+    // Titles longer than the cap get only the gap (3) and room for the badge (10).
+    const narrow = separators(doc, 10);
+    expect(Math.min(...[...narrow.values()].map((w) => Number.parseInt(w)))).toBe(13);
+  });
+
+  it('mark an edited URL and an ignored title edit', () => {
+    const edited = rendered.text.replace('https://news.ycombinator.com/', 'https://lobste.rs/').replace('Example Domain', 'Example');
+    const d = EditorState.create({ doc: edited }).doc;
+    const classes: string[] = [];
+    build(d, context()).between(0, d.length, (from, _to, deco: Decoration) => {
+      const spec = deco.spec as { class?: string; widget?: { text?: string } };
+      if (spec.class) classes.push(`${d.lineAt(from).number}:${spec.class}`);
+      if (spec.widget?.text) classes.push(`${d.lineAt(from).number}:${spec.widget.text}`);
+    });
+    expect(classes).toContain('4:tb-edited');
+    expect(classes).toContain('4:~');
+    expect(classes).toContain('1:title edits are ignored');
+    expect(classes).not.toContain('1:tb-edited');
+  });
+});
+
+describe('editor setup', () => {
+  it('accepts the full set of buffer extensions', () => {
+    const ext: Extension = bufferExtensions(() => {});
+    expect(() => EditorState.create({ doc: rendered.text, extensions: ext })).not.toThrow();
+    expect(Decoration.none.size).toBe(0);
+  });
+});

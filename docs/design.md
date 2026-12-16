@@ -161,5 +161,6 @@ Permissions: `tabs`, `tabGroups`, `favicon`, `storage` (settings, and the popup'
 
 ## Testing
 
-- Unit tests (Vitest) for render, parse and plan.
+- Unit tests (Vitest) for render, parse, plan and the buffer rewrites; for the dialogs, messages and title column (`entrypoints/manager/ui.ts`); and, in jsdom, for the editor itself: Vim keys on URLs, hidden-ID protection, cursor clamping and decorations.
+- `@replit/codemirror-vim-core` is patched (`patches/`): its `iW`/`aW` looked for a word character first, so a WORD ending in a symbol, like most URLs, jumped to the next line.
 - End-to-end tests (Playwright with Chromium and the built extension loaded): open tabs, drive the editor with Vim keys, write, and check the real tab state.

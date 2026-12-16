@@ -1,4 +1,4 @@
-import { history, historyKeymap, defaultKeymap, insertTab, isolateHistory } from '@codemirror/commands';
+import { history, historyKeymap, defaultKeymap, insertTab } from '@codemirror/commands';
 import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state';
 import { indentUnit } from '@codemirror/language';
 import {
@@ -33,6 +33,18 @@ import {
 import { DEFAULTS, applyLook, loadSettings, onSettingsChanged, saveSettings, type Settings } from '../../src/settings';
 import { SYSTEM_THEME, THEMES, themeById } from '../../src/themes';
 import { bufferExtensions, contextField, setContext, type DecorationContext } from './decorations';
+import {
+  appliedMessage,
+  changeSections,
+  confirmAnswer,
+  dialogHandles,
+  fitTitleWidth,
+  helpCloses,
+  plural,
+  rewriteSpec,
+  scrollAmount,
+  uncaughtMessage,
+} from './ui';
 
 const params = new URLSearchParams(location.search);
 const isPopup = params.has('window');
@@ -75,7 +87,6 @@ function showMessage(text: string, kind: 'info' | 'error' = 'info') {
   messageEl.classList.toggle('error', kind === 'error');
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Counts for the status line: duplicate lines and lines whose URL was edited. */
 function bufferStats(): { dup: number; edited: number } {
@@ -138,18 +149,10 @@ const statusPanel = (): Panel => {
   };
 };
 
-/** Room kept for the URL and badges when sizing the title column, in characters. */
-const URL_ROOM = 50;
-
-/**
- * Widest title column: whatever leaves room for URLs in this window, up to
- * --tb-title-width. Titles longer than the column push their URL further right.
- */
+/** Widest title column for this window, up to --tb-title-width. */
 function titleWidth(): number {
   const cap = Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue('--tb-title-width')) || 80;
-  if (!view) return cap;
-  const columns = Math.floor((view.scrollDOM.clientWidth - 96) / view.defaultCharacterWidth);
-  return Math.max(24, Math.min(cap, columns - URL_ROOM));
+  return view ? fitTitleWidth(view.scrollDOM.clientWidth, view.defaultCharacterWidth, cap) : cap;
 }
 
 function context(errors: LineError[] = view?.state.field(contextField).errors ?? []): DecorationContext {
@@ -337,39 +340,6 @@ function watchMode() {
   });
 }
 
-const MANY_PAGES = 10;
-
-function changeSections(p: Plan): [string, string[], string?][] {
-  const by = <K extends Change['kind']>(kind: K) => p.changes.filter((c): c is Extract<Change, { kind: K }> => c.kind === kind);
-  const navigate = by('navigate');
-  const sections: [string, string[], string?][] = [
-    ['Close', by('close').map((c) => `− ${c.title}`)],
-    ['Open', by('open').map((c) => `+ ${c.url}`)],
-    ['Load a new URL', navigate.map((c) => `~ ${c.title}: ${c.from} → ${c.to}`)],
-    ['Duplicate', by('duplicate').map((c) => c.title)],
-    ['Move', by('move').map((c) => c.title)],
-    ['Change group', by('regroup').map((c) => `${c.title}: ${c.from ?? 'no group'} → ${c.to ?? 'no group'}`)],
-    [
-      'Groups',
-      [
-        ...by('create-group').map((c) => `New: ${c.name}${c.color ? ` (${c.color})` : ''}, ${c.size} tab${c.size === 1 ? '' : 's'}`),
-        ...by('rename-group').map((c) => `Rename: ${c.from} → ${c.to}`),
-        ...by('recolor-group').map((c) => `Colour: ${c.name}, ${c.from} → ${c.to}`),
-        ...by('collapse-group').map((c) => `${c.collapsed ? 'Collapse' : 'Expand'}: ${c.name}`),
-        ...by('remove-group').map((c) => `Remove: ${c.name}`),
-      ],
-    ],
-    ['Skipped', p.warnings.map((w) => w.message), 'warn'],
-    ['Ignored (tabs cannot be renamed; titles are restored)', p.ignored.map((w) => `Line ${w.line + 1}: ${w.message.replace(/^Title edits are ignored: /, '')}`), 'warn'],
-  ];
-  const warnings: string[] = [];
-  if (p.entries.length === 0) warnings.push('Every tab is closed, so the window closes too');
-  if (navigate.length >= MANY_PAGES) warnings.push(`${navigate.length} tabs load a new page at once. Unsaved input on those pages is lost`);
-  else if (navigate.length > 0) warnings.push('Loading a new URL cannot be undone here; unsaved input on those pages is lost');
-  if (warnings.length > 0) sections.unshift(['Warning', warnings, 'warn']);
-  return sections.filter(([, items]) => items.length > 0);
-}
-
 function confirm(p: Plan): Promise<boolean> {
   confirmBody.replaceChildren();
   $('confirm-title').textContent = `Apply ${plural(p.changes.length, 'change')}?`;
@@ -386,26 +356,7 @@ function confirm(p: Plan): Promise<boolean> {
     }
     confirmBody.append(h, ul);
   }
-  return modal(
-    confirmEl,
-    (key) => {
-      if (key === 'y' || key === 'Enter') return true;
-      if (key === 'n' || key === 'Escape' || key === 'q') return false;
-      return undefined;
-    },
-    (answer) => answer === 'yes',
-  );
-}
-
-/** Keys that scroll a dialog, as a fraction of its height (or 'top'/'bottom'). */
-function scrollAmount(e: KeyboardEvent): number | 'top' | 'bottom' | undefined {
-  if (e.key === 'j' || e.key === 'ArrowDown') return 0.1;
-  if (e.key === 'k' || e.key === 'ArrowUp') return -0.1;
-  if ((e.ctrlKey && e.key === 'd') || e.key === 'PageDown' || e.key === ' ') return 0.5;
-  if ((e.ctrlKey && e.key === 'u') || e.key === 'PageUp') return -0.5;
-  if (e.key === 'g' && !e.ctrlKey) return 'top';
-  if (e.key === 'G') return 'bottom';
-  return undefined;
+  return modal(confirmEl, confirmAnswer, (answer) => answer === 'yes');
 }
 
 /**
@@ -428,7 +379,7 @@ function modal<T>(el: HTMLElement, onKey: (key: string, e: KeyboardEvent) => T |
     const handler = (e: KeyboardEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      if (e.repeat || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+      if (!dialogHandles(e)) return;
       const result = onKey(e.key, e);
       if (result !== undefined) return finish(result);
       const amount = scrollAmount(e);
@@ -452,23 +403,6 @@ function jumpToLine(line: number) {
 }
 
 const reopenKey = /Mac/.test(navigator.platform) ? '⌘⇧T' : 'Ctrl+Shift+T';
-
-function appliedMessage(p: Plan): string {
-  const count = (kind: Change['kind']) => p.changes.filter((c) => c.kind === kind).length;
-  const parts: string[] = [];
-  const closed = count('close');
-  if (closed) parts.push(`closed ${closed}`);
-  const opened = count('open') + count('duplicate');
-  if (opened) parts.push(`opened ${opened}`);
-  if (count('navigate')) parts.push(`loaded ${count('navigate')}`);
-  if (count('move')) parts.push(`moved ${count('move')}`);
-  const grouped = p.changes.length - closed - opened - count('navigate') - count('move');
-  if (grouped) parts.push(`${grouped} group change${grouped === 1 ? '' : 's'}`);
-  let text = `Applied: ${parts.join(', ')}`;
-  if (p.ignored.length) text += `. Ignored ${plural(p.ignored.length, 'title edit')}`;
-  if (closed) text += `. ${reopenKey} reopens closed tabs`;
-  return text;
-}
 
 async function write(force = false): Promise<boolean> {
   if (busy) return false;
@@ -515,7 +449,7 @@ async function write(force = false): Promise<boolean> {
     if (p.entries.length === 0) return true; // Every tab was closed, and with them the window.
     await reload({ fresh: true, keepTab });
     if (failures.length > 0) showMessage(`${failures.length} action(s) failed: ${failures.join('; ')}`, 'error');
-    else showMessage(appliedMessage(p));
+    else showMessage(appliedMessage(p, reopenKey));
     return failures.length === 0;
   } finally {
     busy = false;
@@ -567,13 +501,16 @@ function retarget(target: number) {
 }
 
 function showHelp() {
-  let lastKey = '';
-  void modal(helpEl, (key) => {
-    const g = lastKey === 'g';
-    lastKey = key;
-    if (key === 'q' || key === 'Escape' || key === 'Enter' || (g && key === '?')) return true;
-    return undefined;
-  }, () => true);
+  let previous = '';
+  void modal(
+    helpEl,
+    (key) => {
+      const closes = helpCloses(key, previous);
+      previous = key;
+      return closes || undefined;
+    },
+    () => true,
+  );
 }
 
 /** Show or hide URLs as one undoable edit; lines with an edited URL keep it. */
@@ -610,8 +547,7 @@ function rewrite(fn: (lines: string[]) => { lines: string[]; message: string }) 
   const text = lines.join('\n');
   if (text !== before) {
     const at = cursorRef();
-    // Its own undo step, never merged with the typing just before it.
-    view.dispatch({ changes: { from: 0, to: before.length, insert: text }, annotations: isolateHistory.of('full') });
+    view.dispatch(rewriteSpec(before, text));
     const index = at.ref ? lines.findIndex((l) => new RegExp(`^\\s*\\/${at.ref!.kind === 'group' ? 'g' : ''}${at.ref!.id} `).test(l)) : -1;
     view.dispatch({ selection: EditorSelection.cursor(cursorAt(view.state.doc, index === -1 ? Math.min(at.line, lines.length - 1) : index, at.col)) });
   }
@@ -792,10 +728,7 @@ async function main() {
     },
     true,
   );
-  window.addEventListener('error', (e) => {
-    const text = e.message.replace(/^Uncaught (SyntaxError: )?/, '');
-    showMessage(/regular expression/i.test(text) ? `E486: ${text}` : `Error: ${text}`, 'error');
-  });
+  window.addEventListener('error', (e) => showMessage(uncaughtMessage(e.message), 'error'));
 }
 
 void main().catch((e) => showMessage(`Could not load the window: ${e instanceof Error ? e.message : e}`, 'error'));

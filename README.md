@@ -113,8 +113,8 @@ Loading a new URL replaces the page in that tab; unsaved form input on it is los
 | Command | What it does |
 |---|---|
 | `pnpm dev` | Run Chrome with the extension and live reload |
-| `pnpm test` | Unit tests for the buffer model |
-| `pnpm test:e2e` | Build, then run end-to-end tests in Chromium with the extension loaded |
+| `pnpm test` | Unit tests: buffer model, rewrites, dialogs, and editor behaviour with real Vim keys (in jsdom) |
+| `pnpm test:e2e` | Build, then run end-to-end tests in Chromium with the extension loaded; `HEADED=1` shows the window |
 | `pnpm typecheck` | TypeScript check |
 | `pnpm zip` | Build the zip for the Chrome Web Store |
 

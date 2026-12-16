@@ -142,7 +142,7 @@ const BADGE_WIDTH = 10;
 const urlMark = Decoration.mark({ class: 'tb-url-text' });
 const GAP = 3;
 
-function build(doc: Text, ctx: DecorationContext): DecorationSet {
+export function build(doc: Text, ctx: DecorationContext): DecorationSet {
   const ranges: Range<Decoration>[] = [];
   const builder = { add: (from: number, to: number, d: Decoration) => ranges.push(d.range(from, to)) };
   const errorsByLine = new Map<number, string>();
@@ -246,7 +246,7 @@ function build(doc: Text, ctx: DecorationContext): DecorationSet {
 }
 
 /** Only replaced text (the hidden id, the tab character) is skipped as a unit; marked URL text is not. */
-function atomicOf(set: DecorationSet): DecorationSet {
+export function atomicOf(set: DecorationSet): DecorationSet {
   return set.update({ filter: (from, to, d) => from < to && d.spec.widget !== undefined });
 }
 
@@ -287,7 +287,7 @@ function lastWordStart(state: EditorState, lineNumber: number): number {
  * a one-character step (`h`, `0`) stops after it. This runs after the update instead of
  * as a transaction filter so that Vim's own edits stay untouched.
  */
-function clampedSelection(state: EditorState, before?: EditorSelection): EditorSelection | undefined {
+export function clampedSelection(state: EditorState, before?: EditorSelection): EditorSelection | undefined {
   let changed = false;
   const ranges = state.selection.ranges.map((r, i) => {
     const line = state.doc.lineAt(r.head);
@@ -319,7 +319,7 @@ const clampCursor = EditorView.updateListener.of((u) => {
  * tab. Edits that take the whole id with the rest of the line (`dd`, `cc`, `:d`) are fine,
  * as are undo and redo.
  */
-function protectIds(onRefused: () => void): Extension {
+export function protectIds(onRefused: () => void): Extension {
   return EditorState.transactionFilter.of((tr) => {
     if (!tr.docChanged || tr.isUserEvent('undo') || tr.isUserEvent('redo')) return tr;
     const doc = tr.startState.doc;
