@@ -78,7 +78,7 @@ Also: it works on every page, including `chrome://` pages and the new-tab page, 
 
 ## Install
 
-Tabspoon needs Chrome 104 or later. It is not in the Chrome Web Store yet.
+Tabspoon needs Chrome 104 or later, or Firefox 142 or later on desktop. Firefox for Android has no bookmarks or tab groups, so it is not supported. Tabspoon is not in the Chrome Web Store or on Firefox Add-ons yet.
 
 <!-- Once published:
 | Store | Link |
@@ -94,14 +94,17 @@ sha256sum -c SHA256SUMS
 gh attestation verify tabspoon-<version>-chrome.zip --repo alvarotroya/tabspoon
 ```
 
+In Firefox, download `tabspoon-<version>-firefox.zip`, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select the zip. Firefox removes a temporary add-on when it closes; the Firefox Add-ons listing will install it for good.
+
 **From source.** You need Node.js and pnpm (see [Contributing](#contributing)):
 
 ```bash
 pnpm install
-pnpm build
+pnpm build           # Chrome: .output/chrome-mv3
+pnpm build:firefox   # Firefox: .output/firefox-mv3
 ```
 
-Then load `.output/chrome-mv3` with **Load unpacked** as above.
+Then load the folder as above: **Load unpacked** in Chrome, or **Load Temporary Add-on** with its `manifest.json` in Firefox. [BUILDING.md](BUILDING.md) explains how to check that a release matches its sources.
 
 ## Quick start
 
@@ -235,7 +238,7 @@ Bookmarks bar/
 
 ### Settings and themes
 
-Open the settings with `:options` or from `chrome://extensions`.
+Open the settings with `:options`, from `chrome://extensions` in Chrome, or from `about:addons` in Firefox.
 
 | Setting | Choices |
 |---|---|
@@ -268,7 +271,7 @@ The variables are listed on the settings page and in [src/styles/themes.css](src
 <details>
 <summary>How do I change the shortcut?</summary>
 
-Open `chrome://extensions/shortcuts` and change "Edit the tabs of the current window". The settings page has a link to it.
+In Chrome, open `chrome://extensions/shortcuts` and change "Edit the tabs of the current window". In Firefox, open `about:addons`, choose the gear menu and **Manage Extension Shortcuts**. The settings page has a link to either.
 
 </details>
 
@@ -296,7 +299,13 @@ Yes. Click the toolbar icon, or open `chrome-extension://<extension id>/manager.
 <details>
 <summary>Does it work in Firefox?</summary>
 
-Not yet. What the port needs is listed in [issue 14](https://github.com/alvarotroya/tabspoon/issues/14).
+Yes, Firefox 142 or later on desktop, with these differences:
+
+- Firefox has no favicon service for extensions, so only open tabs show their favicon. Bookmarks, and tabs without one, show the first letter of the site.
+- Firefox bookmark folders can hold separators. They show as `---` lines, which you can move or delete but not edit, copy or create.
+- Bookmark IDs are 12-character codes instead of numbers. They are hidden like all IDs, so this only shows if you look at the raw text.
+
+Firefox for Android is not supported: it has no bookmarks or tab groups.
 
 </details>
 
@@ -330,9 +339,10 @@ You need Node.js (see [.nvmrc](.nvmrc)) and pnpm:
 ```bash
 corepack enable
 pnpm install
-pnpm dev        # Chrome with the extension loaded and live reload
-pnpm test       # unit tests
-pnpm test:e2e   # end-to-end tests in Chromium (first: pnpm exec playwright install chromium)
+pnpm dev           # Chrome with the extension loaded and live reload
+pnpm dev:firefox   # the same in Firefox
+pnpm test          # unit tests
+pnpm test:e2e      # end-to-end tests in Chromium and Firefox (first: pnpm exec playwright install chromium)
 ```
 
 <details>
@@ -341,18 +351,22 @@ pnpm test:e2e   # end-to-end tests in Chromium (first: pnpm exec playwright inst
 | Command | What it does |
 |---|---|
 | `pnpm dev` | Run Chrome with the extension and live reload |
+| `pnpm dev:firefox` | The same in Firefox |
 | `pnpm build` | Production build in `.output/chrome-mv3` |
+| `pnpm build:firefox` | Production build in `.output/firefox-mv3` |
 | `pnpm typecheck` | TypeScript check |
-| `pnpm lint` | Biome lint |
+| `pnpm lint` | Biome lint, failing on warnings |
+| `pnpm lint:firefox` | Build for Firefox and run `web-ext lint` on it, failing on warnings |
 | `pnpm test` | Unit tests: buffer model, rewrites, dialogs, and editor behaviour with real Vim keys (in jsdom) |
-| `pnpm test:e2e` | Build a test variant into `.output-e2e/`, then run end-to-end tests in Chromium with the extension loaded; `HEADED=1` shows the window |
+| `pnpm test:e2e` | Build the test variants (`pnpm build:e2e`), then run end-to-end tests in Chromium, and the shared specs in Firefox, with the extension loaded; `HEADED=1` shows the window |
 | `pnpm zip` | Build the zip for the Chrome Web Store |
+| `pnpm zip:firefox` | Build the zip for Firefox Add-ons, and the sources zip its reviewers rebuild it from |
 | `pnpm media` | Write the store screenshots, `docs/media/demo.gif` and the social preview (needs ffmpeg; not run in CI) |
 | `pnpm icons` | Render `public/icon/*.png` from `scripts/icon.svg` and `scripts/icon-16.svg` (not run in CI) |
 
 </details>
 
-**Architecture.** The code has four layers, each importing only from the ones before it. `src/core/` is pure TypeScript that renders tabs and bookmarks as text, parses the edited buffer and plans the browser actions; a lint rule keeps browser APIs out of it, so it is unit tested without a browser. `src/browser/` reads tabs, groups and bookmarks through `chrome.*` and carries out a plan. `src/editor/` is the editor page on CodeMirror 6 and `@replit/codemirror-vim`, with a small patch to the Vim library in `patches/`. `entrypoints/` holds the background script, the settings page and the editor page's HTML. The full design is in [docs/design.md](docs/design.md).
+**Architecture.** The code has four layers, each importing only from the ones before it. `src/core/` is pure TypeScript that renders tabs and bookmarks as text, parses the edited buffer and plans the browser actions; a lint rule keeps browser APIs out of it, so it is unit tested without a browser. `src/browser/` reads tabs, groups and bookmarks through `chrome.*` and carries out a plan; what differs between Chrome and Firefox is there too, in `platform.ts`. `src/editor/` is the editor page on CodeMirror 6 and `@replit/codemirror-vim`, with a small patch to the Vim library in `patches/`. `entrypoints/` holds the background script, the settings page and the editor page's HTML. The full design is in [docs/design.md](docs/design.md).
 
 Releases are made with release-please from Conventional Commits; see [CONTRIBUTING.md](CONTRIBUTING.md#releases).
 

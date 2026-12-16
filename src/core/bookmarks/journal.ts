@@ -1,8 +1,12 @@
+import { bookmarkIdOf } from '../ids';
 import { INDENT, URL_SEP } from '../render';
+import { isSeparator } from './tree';
 import type { BookmarkNode } from './types';
 
 /** A removed subtree, as saved in the write journal. */
 export interface SavedNode {
+  /** A Firefox separator; not restored, since the buffer cannot create one. */
+  separator?: true;
   title: string;
   url?: string;
   children?: SavedNode[];
@@ -14,6 +18,7 @@ export interface JournalEntry {
 }
 
 export function saveNode(node: BookmarkNode): SavedNode {
+  if (isSeparator(node)) return { separator: true, title: '' };
   return node.url !== undefined
     ? { title: node.title, url: node.url }
     : { title: node.title, children: (node.children ?? []).map(saveNode) };
@@ -25,6 +30,7 @@ export function saveNode(node: BookmarkNode): SavedNode {
  */
 export function restoreLines(node: SavedNode, depth: number): string[] {
   const indent = INDENT.repeat(depth);
+  if (node.separator) return [];
   if (node.url !== undefined) return [indent + node.title + URL_SEP + node.url];
   return [indent + `${node.title}/`, ...(node.children ?? []).flatMap((c) => restoreLines(c, depth + 1))];
 }
@@ -38,8 +44,8 @@ export function restoreEntry(lines: string[], entry: JournalEntry): { lines: str
   let restored = 0;
   let firstLine = -1;
   for (const r of entry.removed) {
-    let at = out.findIndex((l) => new RegExp(`^\\s*\\/b${r.parentId} `).test(l));
-    if (at === -1) at = out.findIndex((l) => /^\/b\d+ /.test(l));
+    let at = out.findIndex((l) => bookmarkIdOf(l) === r.parentId);
+    if (at === -1) at = out.findIndex((l) => !/^\s/.test(l) && bookmarkIdOf(l) !== undefined);
     if (at === -1) continue;
     const depth = (out[at]!.length - out[at]!.trimStart().length) / INDENT.length;
     let end = at + 1;
@@ -53,5 +59,6 @@ export function restoreEntry(lines: string[], entry: JournalEntry): { lines: str
 }
 
 function countSaved(n: SavedNode): number {
+  if (n.separator) return 0;
   return n.url !== undefined ? 1 : (n.children ?? []).reduce((s, c) => s + countSaved(c), 0);
 }

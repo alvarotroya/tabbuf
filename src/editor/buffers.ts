@@ -22,8 +22,10 @@ export async function switchTo(app: EditorApp, name: 'tabs' | 'bookmarks', path?
     if (app.active === 'bookmarks' && bookmarks.isModified() && !force) {
       return showMessage(app, 'E37: No write since last change (add ! to override)', 'error');
     }
+    // Before any await: Firefox only shows the permission prompt during the key press.
+    const permitted = bookmarks.permit();
     showMessage(app, 'Asking for permission to read and change your bookmarks…');
-    if (!(await bookmarks.permitted())) {
+    if (!(await permitted)) {
       return showMessage(app, 'Tabspoon needs permission to read and change your bookmarks. :e bookmarks asks again', 'error');
     }
     const state = await bookmarks.open(path || undefined);

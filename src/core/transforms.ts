@@ -3,6 +3,7 @@
  * other edit, nothing happens to the tabs until the buffer is written.
  */
 
+import type { IdLines } from './ids';
 import { normalizeUrl, splitUrl } from './parse';
 import { INDENT, URL_SEP, tabText, type View } from './render';
 
@@ -209,23 +210,21 @@ export function dedupLines(
   return { lines: lines.filter((_, i) => !drop.has(i)), removed: drop.size };
 }
 
-const TAB_ID_LINE = /^(\s*\/(\d+) )(.*)$/;
-
 /** Titles and URLs as rendered, to tell edited fields from unedited ones. */
-export interface Fields {
-  titles: Map<number, string>;
-  urls: Map<number, string>;
+export interface Fields<K> {
+  titles: Map<K, string>;
+  urls: Map<K, string>;
 }
 
 /**
  * The view the buffer is in, read from its unedited tab lines, so it follows undo. Lines
  * whose title and URL are the same say nothing; `fallback` is used when no line decides.
  */
-export function detectView(lines: string[], f: Fields, fallback: View, pattern: RegExp = TAB_ID_LINE): View {
+export function detectView<K>(lines: string[], f: Fields<K>, fallback: View, ids: IdLines<K>): View {
   for (const raw of lines) {
-    const m = pattern.exec(raw);
+    const m = ids.pattern.exec(raw);
     if (!m) continue;
-    const id = Number(m[2]);
+    const id = ids.key(m[2]!);
     const title = f.titles.get(id);
     const url = f.urls.get(id);
     if (url === undefined || url === title) continue;
@@ -240,7 +239,7 @@ export function detectView(lines: string[], f: Fields, fallback: View, pattern: 
 }
 
 /** A tab line's title and URL, read as `view` renders them; missing fields come from `f`. */
-export function lineFields(text: string, id: number, f: Fields, view: View): { title: string; url?: string } {
+export function lineFields<K>(text: string, id: K, f: Fields<K>, view: View): { title: string; url?: string } {
   const at = text.lastIndexOf(URL_SEP);
   if (at !== -1) return { title: text.slice(0, at).trim(), url: text.slice(at + 1).trim() };
   const title = f.titles.get(id) ?? '';
@@ -253,11 +252,17 @@ export function lineFields(text: string, id: number, f: Fields, view: View): { t
  * Rewrite existing tab lines from one view to another. A field that was edited stays on the
  * line even when the new view hides it, so no edit is lost.
  */
-export function switchView(lines: string[], f: Fields, from: View, to: View, pattern: RegExp = TAB_ID_LINE): string[] {
+export function switchView<K>(
+  lines: string[],
+  f: Fields<K>,
+  from: View,
+  to: View,
+  ids: IdLines<K>,
+): string[] {
   return lines.map((raw) => {
-    const m = pattern.exec(raw);
+    const m = ids.pattern.exec(raw);
     if (!m) return raw;
-    const id = Number(m[2]);
+    const id = ids.key(m[2]!);
     const { title, url } = lineFields(m[3]!, id, f, from);
     const titleEdited = title !== f.titles.get(id);
     const urlEdited = url !== f.urls.get(id);

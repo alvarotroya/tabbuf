@@ -1,5 +1,7 @@
 import { EditorSelection, EditorState, StateEffect, StateField, Transaction, type Extension, type Range, type Text } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { faviconUrl } from '../../browser/platform';
+import { lineId, type LineId } from '../../core/ids';
 import { parseLine } from '../../core/parse';
 import { readTabLine } from '../../core/plan';
 import { URL_SEP, type View } from '../../core/render';
@@ -31,39 +33,38 @@ export const contextField = StateField.define<DecorationContext>({
   },
 });
 
-/** Hidden ids: `/123 ` a tab, `/g45 ` a tab group, `/b67 ` a bookmark or folder. */
-const PREFIX = /^(\s*)(\/([gb]?)(\d+) )/;
-
 /** Range of the hidden id prefix on a line, if it has one. */
-export function prefixRange(
-  text: string,
-  from: number,
-): { from: number; to: number; group: boolean; bookmark: boolean; id: number } | undefined {
-  const m = PREFIX.exec(text);
-  if (!m) return undefined;
-  const start = from + m[1]!.length;
-  return { from: start, to: start + m[2]!.length, group: m[3] === 'g', bookmark: m[3] === 'b', id: Number(m[4]) };
+export function prefixRange(text: string, from: number): { from: number; to: number; id: LineId } | undefined {
+  const l = lineId(text);
+  return l && { from: from + l.start, to: from + l.end, id: l.id };
 }
 
 export class TabIconWidget extends WidgetType {
   constructor(
     readonly url: string,
     readonly pinned: boolean,
+    readonly favicon?: string,
   ) {
     super();
   }
   override eq(other: TabIconWidget) {
-    return other.url === this.url && other.pinned === this.pinned;
+    return other.url === this.url && other.pinned === this.pinned && other.favicon === this.favicon;
   }
   override toDOM() {
     const span = document.createElement('span');
     span.className = 'tb-icon';
-    const img = document.createElement('img');
-    img.src = faviconUrl(this.url);
-    img.alt = '';
-    img.width = 16;
-    img.height = 16;
-    span.append(img);
+    const src = faviconUrl(this.url, this.favicon);
+    if (src) {
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = '';
+      img.width = 16;
+      img.height = 16;
+      img.addEventListener('error', () => img.replaceWith(letterIcon(this.url)), { once: true });
+      span.append(img);
+    } else {
+      span.append(letterIcon(this.url));
+    }
     if (this.pinned) {
       const pin = document.createElement('span');
       pin.className = 'tb-pin';
@@ -72,6 +73,20 @@ export class TabIconWidget extends WidgetType {
     }
     return span;
   }
+}
+
+/** A stand-in for a missing favicon: the first letter of the site's name. */
+function letterIcon(pageUrl: string): HTMLElement {
+  const el = document.createElement('span');
+  el.className = 'tb-letter';
+  el.setAttribute('aria-hidden', 'true');
+  let host = '';
+  try {
+    host = new URL(pageUrl).hostname.replace(/^www\./, '');
+  } catch {}
+  // Drawn by CSS, so the letter is not part of the line's text.
+  el.dataset.letter = (host[0] ?? '').toUpperCase();
+  return el;
 }
 
 export class GroupDotWidget extends WidgetType {
@@ -135,13 +150,6 @@ export class SeparatorWidget extends WidgetType {
   override ignoreEvent() {
     return false;
   }
-}
-
-export function faviconUrl(pageUrl: string): string {
-  const url = new URL(chrome.runtime.getURL('/_favicon/'));
-  url.searchParams.set('pageUrl', pageUrl || 'about:blank');
-  url.searchParams.set('size', '16');
-  return url.href;
 }
 
 export const BADGE_WIDTH = 10;
@@ -214,15 +222,15 @@ export function build(doc: Text, ctx: DecorationContext): DecorationSet {
 
     if (prefix) {
       let widget: WidgetType | undefined;
-      if (prefix.group) {
-        const g = ctx.groups.get(prefix.id);
+      if (prefix.id.kind === 'group') {
+        const g = ctx.groups.get(prefix.id.id);
         widget = new GroupDotWidget(g?.color ?? 'grey');
-      } else if (prefix.bookmark) {
+      } else if (prefix.id.kind === 'bookmark') {
         // A bookmark line put into the tab buffer.
         widget = new TabIconWidget(tabLine?.url ?? '', false);
       } else {
-        const t = ctx.tabs.get(prefix.id);
-        widget = new TabIconWidget(t?.url ?? '', t?.pinned ?? false);
+        const t = ctx.tabs.get(prefix.id.id);
+        widget = new TabIconWidget(t?.url ?? '', t?.pinned ?? false, t?.favIconUrl);
       }
       builder.add(prefix.from, prefix.to, Decoration.replace({ widget }));
     } else if (isNew && !isHeader) {

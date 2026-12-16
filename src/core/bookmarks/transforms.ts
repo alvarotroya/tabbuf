@@ -1,3 +1,4 @@
+import { bookmarkIdOf, lineId } from '../ids';
 import { URL_SEP, type View } from '../render';
 import { folderName, isNewFolder, parseBookmarkLine, splitFields } from './parse';
 import type { NodeInfo } from './types';
@@ -8,6 +9,7 @@ interface Block {
   end: number;
   depth: number;
   folder: boolean;
+  separator?: boolean;
   title: string;
   url?: string;
 }
@@ -23,6 +25,7 @@ function blockAt(lines: string[], i: number, nodes: Map<string, NodeInfo>, view:
     end++;
   }
   const info = l.id !== undefined ? nodes.get(l.id) : undefined;
+  if (info?.separator) return { start: i, end, depth: l.depth, folder: false, separator: true, title: '' };
   const folder = info ? info.folder : l.groupId !== undefined || isNewFolder(l.text);
   if (folder) return { start: i, end, depth: l.depth, folder, title: folderName(splitFields(l.text).title) };
   const f = splitFields(l.text);
@@ -45,7 +48,8 @@ function hostOf(url: string): string {
 
 /**
  * :sort in the bookmark buffer. Siblings whose line is in `[from, to]` are sorted, each with
- * everything inside it, folders first, as Chrome's own sort does. Top folders stay put.
+ * everything inside it, folders first, as Chrome's own sort does. Top folders stay put, and
+ * Firefox separators too: the lines between two separators are sorted on their own.
  */
 export function sortBookmarkLines(
   lines: string[],
@@ -70,12 +74,19 @@ export function sortBookmarkLines(
       i = b.end;
     }
     const inner = (b: Block) => (b.folder ? [lines[b.start]!, ...sortChildren(b.start + 1, b.end)] : lines.slice(b.start, b.end));
-    const movable = blocks.filter((b) => b.depth > 0 && b.start >= from && b.start <= to);
-    const sorted = [...movable].sort(
-      (a, b) => Number(b.folder) - Number(a.folder) || collator.compare(keyOf(a), keyOf(b)) * (options.reverse ? -1 : 1) || a.start - b.start,
-    );
-    let next = 0;
-    return blocks.flatMap((b) => inner(movable.includes(b) ? sorted[next++]! : b));
+    const sections: Block[][] = [[]];
+    for (const b of blocks) {
+      if (b.separator) sections.push([b], []);
+      else sections.at(-1)!.push(b);
+    }
+    return sections.flatMap((section) => {
+      const movable = section.filter((b) => b.depth > 0 && b.start >= from && b.start <= to);
+      const sorted = [...movable].sort(
+        (a, b) => Number(b.folder) - Number(a.folder) || collator.compare(keyOf(a), keyOf(b)) * (options.reverse ? -1 : 1) || a.start - b.start,
+      );
+      let next = 0;
+      return section.flatMap((b) => inner(movable.includes(b) ? sorted[next++]! : b));
+    });
   };
   return sortChildren(0, lines.length);
 }
@@ -94,7 +105,7 @@ export function dedupBookmarkLines(
   for (let i = from; i <= to && i < lines.length; i++) {
     const b = blockAt(lines, i, nodes, view);
     if (!b || b.folder || !b.url || b.depth === 0) continue;
-    const info = /\/b(\d+) /.exec(lines[i]!)?.[1];
+    const info = bookmarkIdOf(lines[i]!);
     if (info && nodes.get(info)?.managed) continue;
     const k = key(b.url);
     if (seen.has(k)) drop.add(i);
@@ -117,12 +128,12 @@ export function cleanBookmarkUrls(
     if (i < from || i > to) return raw;
     const b = blockAt(lines, i, nodes, view);
     if (!b || b.folder || !b.url) return raw;
-    const id = /\/b(\d+) /.exec(raw)?.[1];
+    const id = bookmarkIdOf(raw);
     if (id && nodes.get(id)?.managed) return raw;
     const cleaned = clean(b.url);
     if (!cleaned) return raw;
     changed++;
-    const prefix = /^\s*(?:\/[bg]?\d+ )?/.exec(raw)![0];
+    const prefix = raw.slice(0, lineId(raw)?.end ?? raw.length - raw.trimStart().length);
     if (!raw.includes(URL_SEP) && (!id || view === 'urls')) return prefix + cleaned;
     return prefix + (b.title ? b.title + URL_SEP : '') + cleaned;
   });

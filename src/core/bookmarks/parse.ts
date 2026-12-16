@@ -1,5 +1,7 @@
+import { BOOKMARK_ID } from '../ids';
 import { normalizeUrl } from '../parse';
 import { INDENT, URL_SEP, displayUrl, type View } from '../render';
+import { SEPARATOR } from './render';
 import type { LineError } from '../types';
 import type { NodeInfo } from './types';
 
@@ -19,22 +21,25 @@ export type BookmarkLine =
       text: string;
     };
 
-const LINE = /^([ \t]*)(?:\/(b|g)?(\d+) )?(.*)$/;
+const LINE = new RegExp(String.raw`^([ \t]*)(?:\/(?:b(${BOOKMARK_ID})|(g)?(\d+)) )?(.*)$`);
 
 export function parseBookmarkLine(raw: string, line: number): BookmarkLine | LineError {
   const m = LINE.exec(raw)!;
   const indent = (m[1] ?? '').replace(/\t/g, INDENT).length;
-  const kind = m[2];
-  const id = m[3];
-  const text = (m[4] ?? '').trim();
-  if (id === undefined && text === '') return { kind: 'blank', line };
+  const bookmarkId = m[2];
+  const group = m[3] === 'g';
+  const id = m[4];
+  const text = (m[5] ?? '').trim();
+  if (bookmarkId === undefined && id === undefined && text === '') return { kind: 'blank', line };
   if (indent % INDENT.length !== 0) return { line, message: 'Indent by 4 spaces per level' };
   const node: BookmarkLine = { kind: 'node', line, depth: indent / INDENT.length, text };
-  if (kind === 'b') node.id = id;
-  else if (kind === 'g') node.groupId = Number(id);
+  if (bookmarkId !== undefined) node.id = bookmarkId;
+  else if (group) node.groupId = Number(id);
   else if (id !== undefined) node.tabId = Number(id);
   return node;
 }
+
+export const SEPARATOR_EDITED = 'Separators cannot be edited, only moved or deleted';
 
 export const NAMELESS_FOLDER = 'A folder needs a name before the /';
 
@@ -60,10 +65,11 @@ export function splitFields(text: string): { title: string; url?: string } {
  */
 export function readBookmarkLine(
   text: string,
-  info: Pick<NodeInfo, 'title' | 'url' | 'folder'>,
+  info: Pick<NodeInfo, 'title' | 'url' | 'folder' | 'separator'>,
   view: View,
   line: number,
 ): { title?: string; url?: string } | LineError {
+  if (info.separator) return text === SEPARATOR ? {} : { line, message: SEPARATOR_EDITED };
   if (info.folder) {
     if (text.includes(URL_SEP) && splitFields(text).url) return { line, message: 'Folders have no URL' };
     const name = folderName(splitFields(text).title);

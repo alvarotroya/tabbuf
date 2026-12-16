@@ -48,6 +48,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: pnpm zip
+      - run: pnpm zip:firefox
       - name: Write SHA256SUMS
         working-directory: .output
         run: sha256sum *.zip > SHA256SUMS && cat SHA256SUMS

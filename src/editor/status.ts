@@ -27,9 +27,7 @@ export function updateBar(app: EditorApp) {
   left.append(span(modified ? 'tabspoon [+]' : 'tabspoon', 'tb-name'));
   if (app.stale) left.append(span(`window changed · ${modified ? ':e! reloads, dropping your edits' : 'Ctrl-L reloads'}`, 'tb-stale'));
   left.append(span(VIEW_NAMES[bufferView(app)], 'tb-view'));
-  const hints = span('', 'tb-hints');
-  hints.innerHTML = '<kbd>:w</kbd> apply · <kbd>q</kbd> close · <kbd>gd</kbd> URLs · <kbd>gD</kbd> titles · <kbd>g?</kbd> help';
-  left.append(hints);
+  left.append(hints([':w', 'apply'], ['q', 'close'], ['gd', 'URLs'], ['gD', 'titles'], ['g?', 'help']));
   const parts = [plural(base.tabs.length, 'tab'), plural(groups, 'group')];
   if (dup) parts.push(`${dup} dup`);
   if (edited) parts.push(`~${edited}`);
@@ -51,9 +49,7 @@ function updateBookmarkBar(app: EditorApp) {
     left.append(span(`bookmarks changed · ${how}`, 'tb-stale'));
   }
   left.append(span(VIEW_NAMES[bookmarks.bufferView()], 'tb-view'));
-  const hints = span('', 'tb-hints');
-  hints.innerHTML = '<kbd>:w</kbd> apply · <kbd>Ctrl-^</kbd> tabs · <kbd>za</kbd> fold · <kbd>g?</kbd> help';
-  left.append(hints);
+  left.append(hints([':w', 'apply'], ['Ctrl-^', 'tabs'], ['za', 'fold'], ['g?', 'help']));
   const parts = [plural(count, 'bookmark'), plural(folders, 'folder')];
   if (dup) parts.push(`${dup} dup`);
   parts.push(`${line}/${view.state.doc.lines}`);
@@ -77,4 +73,15 @@ export function statusPanel(app: EditorApp): () => Panel {
       },
     };
   };
+}
+
+/** Key hints such as `:w apply · q close`, each key in a <kbd>. */
+function hints(...pairs: [key: string, what: string][]): HTMLElement {
+  const el = span('', 'tb-hints');
+  pairs.forEach(([key, what], i) => {
+    const kbd = document.createElement('kbd');
+    kbd.textContent = key;
+    el.append(...(i > 0 ? [' · '] : []), kbd, ` ${what}`);
+  });
+  return el;
 }

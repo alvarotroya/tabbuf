@@ -236,6 +236,24 @@ kbd {
   height: 16px;
 }
 
+/* For a page without a favicon. */
+.tb-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--tb-border);
+  color: var(--tb-muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.tb-letter::before {
+  content: attr(data-letter);
+}
+
 /* On the favicon's corner, so pinned titles line up with the others. */
 .tb-pin {
   position: absolute;
@@ -589,6 +607,14 @@ html:not([data-theme]) body {
 
 .tb-top {
   color: var(--tb-accent);
+}
+
+.tb-separator {
+  color: var(--tb-muted);
+}
+
+.tb-blank-icon {
+  width: 16px;
 }
 
 .tb-lock {

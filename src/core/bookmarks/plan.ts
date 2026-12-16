@@ -1,3 +1,4 @@
+import { bookmarkIdOf } from '../ids';
 import { normalizeUrl } from '../parse';
 import type { View } from '../render';
 import type { LineError } from '../types';
@@ -48,6 +49,7 @@ function newFields(
   }
   if (l.id !== undefined) {
     const info = base.nodes.get(l.id)!;
+    if (info.separator) return { line: l.line, message: 'A separator cannot be copied; move the line instead' };
     if (info.folder) return folderName(l.text) ? { title: folderName(l.text) } : { line: l.line, message: NAMELESS_FOLDER };
     const f = splitFields(l.text);
     if (f.url !== undefined) return { title: f.title, url: f.url };
@@ -98,7 +100,7 @@ export function planBookmarks(
   let syncing = false;
   const raw = text.split('\n');
   /** IDs still in the buffer, to tell a deleted folder line from a mis-indented one. */
-  const present = new Set(raw.map((r) => /^\s*\/b(\d+) /.exec(r)?.[1]).filter((id): id is string => id !== undefined));
+  const present = new Set(raw.map(bookmarkIdOf).filter((id): id is string => id !== undefined));
   /** Deleted folders already reported, so their other lines do not repeat the error. */
   const reported = new Set<string>();
 
@@ -255,7 +257,7 @@ export function planBookmarks(
   /** Bookmarks deleted with a folder: those still inside it, at any depth. */
   const removedWith = new Map<string, number>();
   for (const n of deleted) {
-    if (n.folder) continue;
+    if (n.folder || n.separator) continue;
     for (let p = base.nodes.get(n.parentId); p && deletedIds.has(p.id); p = base.nodes.get(p.parentId)) {
       removedWith.set(p.id, (removedWith.get(p.id) ?? 0) + 1);
     }
@@ -270,6 +272,10 @@ export function planBookmarks(
     if (n.syncing) syncing = true;
     const inside = removedWith.get(n.id) ?? 0;
     const counted = n.folder ? ` (${inside} bookmark${inside === 1 ? '' : 's'})` : '';
+    if (n.separator) {
+      changes.push({ section: 'Delete', text: `− separator in ${n.path.join('/')}` });
+      continue;
+    }
     changes.push({ section: 'Delete', text: `− ${pathText(n, n.folder ? `${n.title}/` : n.title)}${counted}` });
   }
 
@@ -309,8 +315,11 @@ export function planBookmarks(
 
   const warnings: string[] = [];
   if (syncing) warnings.push('These bookmarks are synced: the changes also apply on your other signed-in devices');
-  const removedCount = removes.reduce((n, id) => n + (base.nodes.get(id)!.folder ? (removedWith.get(id) ?? 0) : 1), 0);
-  if (removes.length > 0) warnings.push(`Deleting ${removedCount} bookmark${removedCount === 1 ? '' : 's'}. They are saved first; :undowrite puts them back`);
+  const removedCount = removes.reduce((n, id) => {
+    const info = base.nodes.get(id)!;
+    return n + (info.folder ? (removedWith.get(id) ?? 0) : info.separator ? 0 : 1);
+  }, 0);
+  if (removedCount > 0) warnings.push(`Deleting ${removedCount} bookmark${removedCount === 1 ? '' : 's'}. They are saved first; :undowrite puts them back`);
 
   // Only folders whose children changed need moves.
   const changed = folderOrder

@@ -1,3 +1,4 @@
+import { BROWSER_NAME, openShortcutSettings } from '../../src/browser/platform';
 import { viewOf, viewOptions, type View } from '../../src/core/render';
 import { applyLook, loadSettings, onSettingsChanged, saveSettings, type ConfirmMode, type Density, type OpenIn, type ThemeId } from '../../src/settings';
 import { SYSTEM_THEME, THEMES, themeById } from '../../src/themes';
@@ -128,16 +129,18 @@ async function main() {
       void saveSettings({ customCss: css.value }).then(() => say('Saved'));
     }
   });
-  document.getElementById('shortcuts-link')!.addEventListener('click', () => {
-    void chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
-  });
+  const shortcuts = document.getElementById('shortcuts-link')!;
+  shortcuts.textContent = `change it in ${BROWSER_NAME}'s shortcut settings`;
+  shortcuts.addEventListener('click', () => void openShortcutSettings());
   const [command] = (await chrome.commands.getAll()).filter((c) => c.name === 'open-manager');
   document.getElementById('shortcut')!.textContent = command?.shortcut || 'not set';
 
   const table = document.getElementById('vars') as HTMLTableElement;
   for (const [name, what] of VARIABLES) {
     const row = table.insertRow();
-    row.insertCell().innerHTML = `<code>${name}</code>`;
+    const code = document.createElement('code');
+    code.textContent = name;
+    row.insertCell().append(code);
     row.insertCell().textContent = what;
   }
   onSettingsChanged((s) => applyLook({ ...s, customCss: '' }));

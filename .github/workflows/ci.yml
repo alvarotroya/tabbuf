@@ -51,11 +51,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: pnpm build
       - run: pnpm zip
+      - run: pnpm zip:firefox
+      - name: Lint the Firefox add-on
+        run: pnpm exec web-ext lint --source-dir .output/firefox-mv3 --warnings-as-errors
+      - name: Rebuild the Firefox add-on from the sources zip
+        run: scripts/check-sources.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: extension-zip
+          name: extension-zips
           path: .output/*.zip
           if-no-files-found: error
           include-hidden-files: true
@@ -69,7 +73,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: pnpm exec playwright install --with-deps chromium
-      # The fixtures launch Chromium headless (new headless mode loads extensions), so no X server is needed.
+      # Chromium runs headless (new headless mode loads extensions), and so does the runner's own
+      # Firefox, driven through WebDriver BiDi (WebdriverIO downloads geckodriver), so no X server
+      # is needed.
+      - run: firefox --version
       - run: pnpm test:e2e
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

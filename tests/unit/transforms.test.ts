@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { TAB_LINES } from '../../src/core/ids';
 import { cleanUrl, cleanUrls, dedupLines, domainOf, groupByDomain, sortLines, detectView, switchView, moveLines, parseAddress, type TabInfo } from '../../src/core/transforms';
 
 const tabs: Record<number, TabInfo> = {
@@ -99,23 +100,23 @@ describe('view switching', () => {
   const both = ['/2 Beta\thttps://github.com/b', '## G (blue)', '    /3 alpha\thttps://edited.com/', 'new.com'];
 
   it('hides unedited URLs and keeps edited ones', () => {
-    const titles = switchView(both, f, 'both', 'titles');
+    const titles = switchView(both, f, 'both', 'titles', TAB_LINES);
     expect(titles).toEqual(['/2 Beta', '## G (blue)', '    /3 alpha\thttps://edited.com/', 'new.com']);
-    expect(switchView(titles, f, 'titles', 'both')).toEqual(both);
+    expect(switchView(titles, f, 'titles', 'both', TAB_LINES)).toEqual(both);
   });
 
   it('shows only URLs, keeping edited titles and edited URLs', () => {
-    const urls = switchView(['/2 Beta\thttps://github.com/b', '/3 alphabet\thttps://www.github.com/a', '/4 https://same.com/'], f, 'both', 'urls');
+    const urls = switchView(['/2 Beta\thttps://github.com/b', '/3 alphabet\thttps://www.github.com/a', '/4 https://same.com/'], f, 'both', 'urls', TAB_LINES);
     expect(urls).toEqual(['/2 https://github.com/b', '/3 alphabet\thttps://www.github.com/a', '/4 https://same.com/']);
-    expect(switchView(['/2 https://edited.com/'], f, 'urls', 'titles')).toEqual(['/2 Beta\thttps://edited.com/']);
-    expect(switchView(['/2 https://github.com/b'], f, 'urls', 'both')).toEqual(['/2 Beta\thttps://github.com/b']);
+    expect(switchView(['/2 https://edited.com/'], f, 'urls', 'titles', TAB_LINES)).toEqual(['/2 Beta\thttps://edited.com/']);
+    expect(switchView(['/2 https://github.com/b'], f, 'urls', 'both', TAB_LINES)).toEqual(['/2 Beta\thttps://github.com/b']);
   });
 
   it('reads the view from unedited lines, so it follows undo', () => {
-    expect(detectView(both, f, 'urls')).toBe('both');
-    expect(detectView(['/4 https://same.com/', '/2 Beta'], f, 'both')).toBe('titles');
-    expect(detectView(['/2 https://github.com/b'], f, 'both')).toBe('urls');
-    expect(detectView(['/4 https://same.com/'], f, 'urls')).toBe('urls');
+    expect(detectView(both, f, 'urls', TAB_LINES)).toBe('both');
+    expect(detectView(['/4 https://same.com/', '/2 Beta'], f, 'both', TAB_LINES)).toBe('titles');
+    expect(detectView(['/2 https://github.com/b'], f, 'both', TAB_LINES)).toBe('urls');
+    expect(detectView(['/4 https://same.com/'], f, 'urls', TAB_LINES)).toBe('urls');
   });
 });
 

@@ -7,8 +7,8 @@ Edit the tabs of a browser window as a text buffer with Vim keys, then write the
 - Manage the tabs of one window from the keyboard: close, reorder, group, ungroup, rename and recolour groups, open and duplicate tabs.
 - Work entirely inside the browser. No terminal, no Neovim, no native helper.
 - Nothing changes until the buffer is written (`:w`); a confirmation dialog lists every action first.
-- Chrome first (Manifest V3, built with WXT). Firefox later from the same code.
-- Quality good enough for the Chrome Web Store.
+- Chrome and Firefox desktop from the same code (Manifest V3, built with WXT). Browser differences stay in `src/browser/`.
+- Quality good enough for the Chrome Web Store and Firefox Add-ons.
 
 ## Non-goals for the MVP
 
@@ -170,7 +170,8 @@ src/core/            pure TypeScript, unit tested, no browser APIs (enforced by 
     journal.ts       save removed subtrees, turn them back into lines (:undowrite)
     export.ts        bookmarks HTML file (:export)
     transforms.ts    :sort, :dedup, :cleanurls in the bookmark buffer
-src/browser/         Chrome API calls
+src/browser/         browser API calls
+  platform.ts        what differs between Chrome and Firefox: favicons, shortcut settings, the bookmarks permission
   state.ts           read a window's tabs and groups
   apply.ts           carry out a plan
   bookmarks.ts       read the bookmark tree, apply a bookmark plan, keep the journal
@@ -211,7 +212,8 @@ Permissions: `tabs`, `tabGroups`, `favicon`, `storage` (settings, the bookmark j
 
 `:e bookmarks` puts a second buffer in the same editor; the tab buffer's state is parked, with its undo history, and comes back with `:e tabs` or `Ctrl-^`. Vim registers are shared, so `yy` in one buffer and `]p` in the other converts lines: a tab line becomes a bookmark, a bookmark line opens a tab, a group header becomes a folder and the reverse.
 
-- Lines: `/b123 ` hidden prefix, then `title<TAB>url` like tabs; folders end in `/`. Depth is indentation, 4 spaces per level. Depth 0 is the top folders, which Chrome does not let us change.
+- Lines: `/b123 ` hidden prefix, then `title<TAB>url` like tabs; folders end in `/`. Depth is indentation, 4 spaces per level. Depth 0 is the top folders, which the browser does not let us change. Bookmark ids are digits in Chrome and 12-character GUIDs in Firefox (`/btoolbar_____ `); `src/core/ids.ts` holds the id grammar for every buffer.
+- Firefox separators render as `/b<id> ---`. They can be moved and deleted, not edited or copied, and `:sort` sorts the lines between two separators on their own. `:undowrite` does not bring them back.
 - A plan has creates (at the end of their parent), the children order of each changed folder (applied by moving each child to its index, parents first), updates (title, URL) and removals (only the top-most of a deleted subtree).
 - Deleting a folder: allowed when its contents are deleted with it, which is what `dd` on a closed fold does. Deleting an open folder's line while its children stay is an error; otherwise they would land in the folder above without the user meaning to.
 - Before removing, the subtree is saved with `getSubTree` to a journal in `storage.local` (last 20 writes). `:undowrite` turns the latest entry back into new lines in the buffer; the user writes them like any other edit. Restored bookmarks get new IDs and dates; Chrome has no way to keep them.
@@ -224,4 +226,4 @@ Permissions: `tabs`, `tabGroups`, `favicon`, `storage` (settings, the bookmark j
 - `@replit/codemirror-vim-core` is patched (`patches/`): its `iW`/`aW` looked for a word character first, so a WORD ending in a symbol, like most URLs, jumped to the next line; it read `:m0` as a command named `m0`, where Vim command names are letters only; and linewise operators (`dd`, `yy`, `>>`, `V`), puts (`p`, `]p`) and `o` ignored closed folds. The editor sets `cm.foldedEnd`, which the patched code uses to extend a line to the end of its fold, and `cm.openLineIndent`, which gives `o` and `O` the new line's indentation: one level deeper after an open folder or group header.
 - `src/editor/undoGroups.ts` makes one insert one undo step, and a change (`cw`) one step with what it deleted. CodeMirror's history starts a new step after any cursor move, and the Vim library moves the cursor between deleting and inserting.
 - Every editor state swap (buffer switch, reload) goes through `swapState` in `src/editor/vim.ts`: it closes Vim's `:` panel, drops the old adapter's jump positions, and wires Vim to the new adapter. Without it, a parked buffer with an open panel crashed the panel, and jumps pointed into the other buffer.
-- End-to-end tests (Playwright with Chromium and the built extension loaded): open tabs, drive the editor with Vim keys, write, and check the real tab state.
+- End-to-end tests (Playwright with Chromium and the built extension loaded): open tabs, drive the editor with Vim keys, write, and check the real tab state. A subset runs in Firefox too, through a small driver interface (`tests/e2e/driver.ts`) implemented with Playwright and with WebdriverIO.

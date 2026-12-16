@@ -1,0 +1,49 @@
+/**
+ * What differs between Chrome and Firefox. The browser is fixed at build time
+ * (`wxt build -b firefox`), so the other browser's branch is left out of the bundle. Code
+ * outside src/browser asks here instead of checking the browser itself.
+ */
+export const FIREFOX = import.meta.env.FIREFOX === true;
+
+export const BROWSER_NAME = FIREFOX ? 'Firefox' : 'Chrome';
+
+/**
+ * The icon for a page. Chrome serves any page's favicon from its own cache. Firefox has no
+ * such service, so only a tab's own `favIconUrl` is used. Undefined when there is none.
+ */
+export function faviconUrl(pageUrl: string, tabFavicon?: string): string | undefined {
+  if (FIREFOX) return tabFavicon && /^(https?|data):/.test(tabFavicon) ? tabFavicon : undefined;
+  const url = new URL(chrome.runtime.getURL('/_favicon/'));
+  url.searchParams.set('pageUrl', pageUrl || 'about:blank');
+  url.searchParams.set('size', '16');
+  return url.href;
+}
+
+export function openShortcutSettings(): Promise<unknown> {
+  if (FIREFOX) {
+    // Firefox 137+; not in @types/chrome.
+    return (chrome.commands as unknown as { openShortcutSettings(): Promise<void> }).openShortcutSettings();
+  }
+  return chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+}
+
+const BOOKMARKS = { permissions: ['bookmarks'] as chrome.runtime.ManifestPermission[] };
+
+/**
+ * Ask for the optional bookmarks permission. Call it straight from a key or click handler,
+ * before any `await`: Firefox only shows the prompt while handling user input. When the
+ * permission is already held it resolves to true without asking. Firefox refuses to request
+ * a permission that is not optional, as in the test build, so a refusal falls back to
+ * whether it is held.
+ */
+export function requestBookmarks(): Promise<boolean> {
+  try {
+    return chrome.permissions.request(BOOKMARKS).catch(hasBookmarks);
+  } catch {
+    return hasBookmarks();
+  }
+}
+
+export function hasBookmarks(): Promise<boolean> {
+  return chrome.permissions.contains(BOOKMARKS).catch(() => false);
+}

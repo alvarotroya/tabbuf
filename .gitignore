@@ -1,6 +1,7 @@
 node_modules
 .output
 .output-e2e
+.output-e2e-optional
 .wxt
 test-results
 playwright-report

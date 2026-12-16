@@ -364,17 +364,6 @@ test.describe('bookmark buffer: regressions', () => {
     await expect(page.locator('#confirm')).toContainText(`Weather: ${top} → ${top}/Reading`);
   });
 
-  test('a denied permission leaves the tab buffer and says how to ask again', async ({ openManager }) => {
-    const page = await openManager();
-    await page.evaluate(() => {
-      chrome.permissions.contains = async () => false;
-      chrome.permissions.request = async () => false;
-    });
-    await keys(page, ':e bookmarks<CR>');
-    await expect(page.locator('#message')).toContainText('needs permission to read and change your bookmarks');
-    await expect(page.locator('.tb-status .tb-name')).toHaveText('tabspoon');
-  });
-
   test.describe('at 1100 px', () => {
     test.use({ viewport: { width: 1100, height: 700 } });
 

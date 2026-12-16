@@ -1,5 +1,13 @@
 import type { BookmarkNode } from './types';
 
+export function isSeparator(node: Pick<BookmarkNode, 'type'>): boolean {
+  return node.type === 'separator';
+}
+
+export function isFolder(node: Pick<BookmarkNode, 'type' | 'url'>): boolean {
+  return node.url === undefined && !isSeparator(node);
+}
+
 /** Find a node by id in a tree. */
 export function findNode(root: BookmarkNode, id: string): BookmarkNode | undefined {
   if (root.id === id) return root;
@@ -20,7 +28,7 @@ export function findFolder(root: BookmarkNode, path: string): BookmarkNode | und
   let best: { node: BookmarkNode; depth: number } | undefined;
   const walk = (node: BookmarkNode, names: string[]) => {
     for (const c of node.children ?? []) {
-      if (c.url !== undefined) continue;
+      if (!isFolder(c)) continue;
       const here = [...names, c.title.toLowerCase()];
       const tail = here.slice(-want.length);
       if (tail.length === want.length && tail.every((n, i) => n === want[i]) && (!best || here.length < best.depth)) {
@@ -38,7 +46,7 @@ export function folderPaths(root: BookmarkNode): string[] {
   const out: string[] = [];
   const walk = (node: BookmarkNode, path: string) => {
     for (const c of node.children ?? []) {
-      if (c.url !== undefined) continue;
+      if (!isFolder(c)) continue;
       const here = path ? `${path}/${c.title}` : c.title;
       out.push(here);
       walk(c, here);

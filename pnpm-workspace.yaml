@@ -1,2 +1,6 @@
 patchedDependencies:
   '@replit/codemirror-vim-core@0.1.0': patches/@replit__codemirror-vim-core@0.1.0.patch
+# WebdriverIO downloads geckodriver itself when the Firefox tests start.
+allowBuilds:
+  edgedriver: false
+  geckodriver: false

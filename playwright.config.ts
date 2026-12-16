@@ -1,9 +1,20 @@
 import { defineConfig } from '@playwright/test';
+import type { Build, BrowserName } from './tests/e2e/driver';
 
-export default defineConfig({
+const OPTIONAL = /\.optional\.spec\.ts$/;
+
+export default defineConfig<{ target: BrowserName; build: Build }>({
   testDir: 'tests/e2e',
   timeout: 30_000,
   workers: 1,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: { trace: 'retain-on-failure', screenshot: 'only-on-failure' },
+  projects: [
+    { name: 'chromium', use: { target: 'chromium' }, testIgnore: OPTIONAL },
+    // Playwright cannot load extensions into Firefox; the shared specs drive it through WebDriver BiDi.
+    { name: 'firefox', use: { target: 'firefox' }, testMatch: /\.shared\.spec\.ts$/ },
+    // The shipping manifest, where bookmarks is an optional permission.
+    { name: 'chromium-optional', use: { target: 'chromium', build: 'optional' }, testMatch: OPTIONAL },
+    { name: 'firefox-optional', use: { target: 'firefox', build: 'optional' }, testMatch: OPTIONAL },
+  ],
 });

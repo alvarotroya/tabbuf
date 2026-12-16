@@ -2,6 +2,7 @@ import type { EditorState } from '@codemirror/state';
 import { parseLine } from '../../core/parse';
 import { readTabLine } from '../../core/plan';
 import type { View } from '../../core/render';
+import { TAB_LINES } from '../../core/ids';
 import { detectView, duplicateKey, type Lookup } from '../../core/transforms';
 import type { LineError } from '../../core/types';
 import type { EditorApp } from '../state';
@@ -25,7 +26,7 @@ export function anyModified(app: EditorApp): boolean {
 
 /** The view the tab buffer is in, which follows undo and redo of a view switch. */
 export function bufferView(app: EditorApp): View {
-  return app.view ? detectView(tabState(app).doc.toString().split('\n'), app.rendered, app.chosenView) : app.chosenView;
+  return app.view ? detectView(tabState(app).doc.toString().split('\n'), app.rendered, app.chosenView, TAB_LINES) : app.chosenView;
 }
 
 /** Counts for the status line: duplicate lines and lines whose URL was edited. */

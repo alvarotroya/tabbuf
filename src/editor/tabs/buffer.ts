@@ -2,6 +2,7 @@ import { EditorSelection, type EditorState } from '@codemirror/state';
 import { EditorView, placeholder } from '@codemirror/view';
 import { readWindow } from '../../browser/state';
 import { render, viewOf, viewOptions, type View } from '../../core/render';
+import { TAB_LINES } from '../../core/ids';
 import { switchView } from '../../core/transforms';
 import type { WindowState } from '../../core/types';
 import { saveSettings } from '../../settings';
@@ -87,7 +88,7 @@ function setView(app: EditorApp, next: View) {
   const from = bufferView(app);
   app.chosenView = next;
   app.rendered = render(app.base, viewOptions(next));
-  if (next !== from) rewrite(app, (lines) => ({ lines: switchView(lines, app.rendered, from, next), message: '' }));
+  if (next !== from) rewrite(app, (lines) => ({ lines: switchView(lines, app.rendered, from, next, TAB_LINES), message: '' }));
   app.view.dispatch({ effects: setContext.of(context(app)) });
   updateBar(app);
   showMessage(app, VIEW_MESSAGES[next]);

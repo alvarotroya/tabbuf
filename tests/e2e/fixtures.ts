@@ -1,8 +1,6 @@
-import { chromium, test as base, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { test as base, type BrowserContext, type Page, type Worker } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
-import path from 'node:path';
-
-const extensionPath = path.resolve(import.meta.dirname, '../../.output-e2e/chrome-mv3');
+import { chromiumDriver, firefoxDriver, launchChromium, type BrowserName, type Build, type Driver } from './driver';
 
 interface Fixtures {
   context: BrowserContext;
@@ -13,6 +11,10 @@ interface Fixtures {
   openTab: (title: string) => Promise<Page>;
   /** Opens the manager as a normal tab in the same window. */
   openManager: () => Promise<Page>;
+  /** The browser behind the shared specs, picked by the project's `target` option. */
+  driver: Driver;
+  target: BrowserName;
+  build: Build;
 }
 
 export interface TabInfo {
@@ -43,12 +45,15 @@ export const test = base.extend<Fixtures, { serverPort: number }>({
     { scope: 'worker' },
   ],
   site: async ({ serverPort }, use) => use(`http://127.0.0.1:${serverPort}`),
+  target: ['chromium', { option: true }],
+  build: ['test', { option: true }],
+  driver: async ({ target, build, site }, use) => {
+    const driver = await (target === 'firefox' ? firefoxDriver : chromiumDriver)(site, build);
+    await use(driver);
+    await driver.close();
+  },
   context: async ({}, use) => {
-    const context = await chromium.launchPersistentContext('', {
-      channel: 'chromium',
-      headless: process.env.HEADED !== '1',
-      args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
-    });
+    const context = await launchChromium();
     await use(context);
     await context.close();
   },
