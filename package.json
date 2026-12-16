@@ -13,11 +13,13 @@
     "build": "wxt build",
     "zip": "wxt zip",
     "typecheck": "tsc --noEmit",
+    "lint": "biome lint",
     "test": "vitest run",
     "test:e2e": "VITE_E2E=1 wxt build && playwright test",
     "postinstall": "wxt prepare"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@playwright/test": "^1.65.2",
     "@types/chrome": "^0.3.10",
     "@types/jsdom": "^30.0.0",
