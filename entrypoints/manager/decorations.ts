@@ -31,17 +31,21 @@ export const contextField = StateField.define<DecorationContext>({
   },
 });
 
-const PREFIX = /^(\s*)(\/(g?)(\d+) )/;
+/** Hidden ids: `/123 ` a tab, `/g45 ` a tab group, `/b67 ` a bookmark or folder. */
+const PREFIX = /^(\s*)(\/([gb]?)(\d+) )/;
 
 /** Range of the hidden id prefix on a line, if it has one. */
-function prefixRange(text: string, from: number): { from: number; to: number; group: boolean; id: number } | undefined {
+export function prefixRange(
+  text: string,
+  from: number,
+): { from: number; to: number; group: boolean; bookmark: boolean; id: number } | undefined {
   const m = PREFIX.exec(text);
   if (!m) return undefined;
   const start = from + m[1]!.length;
-  return { from: start, to: start + m[2]!.length, group: m[3] === 'g', id: Number(m[4]) };
+  return { from: start, to: start + m[2]!.length, group: m[3] === 'g', bookmark: m[3] === 'b', id: Number(m[4]) };
 }
 
-class TabIconWidget extends WidgetType {
+export class TabIconWidget extends WidgetType {
   constructor(
     readonly url: string,
     readonly pinned: boolean,
@@ -70,7 +74,7 @@ class TabIconWidget extends WidgetType {
   }
 }
 
-class GroupDotWidget extends WidgetType {
+export class GroupDotWidget extends WidgetType {
   constructor(readonly color: string) {
     super();
   }
@@ -84,7 +88,7 @@ class GroupDotWidget extends WidgetType {
   }
 }
 
-class NoteWidget extends WidgetType {
+export class NoteWidget extends WidgetType {
   constructor(
     readonly text: string,
     readonly cls: string,
@@ -106,7 +110,7 @@ class NoteWidget extends WidgetType {
 }
 
 /** Stands in for the tab character between title and URL: pads titles to one column and holds badges. */
-class SeparatorWidget extends WidgetType {
+export class SeparatorWidget extends WidgetType {
   constructor(
     readonly width: number,
     readonly badge: string,
@@ -133,16 +137,16 @@ class SeparatorWidget extends WidgetType {
   }
 }
 
-function faviconUrl(pageUrl: string): string {
+export function faviconUrl(pageUrl: string): string {
   const url = new URL(chrome.runtime.getURL('/_favicon/'));
   url.searchParams.set('pageUrl', pageUrl || 'about:blank');
   url.searchParams.set('size', '16');
   return url.href;
 }
 
-const BADGE_WIDTH = 10;
-const urlMark = Decoration.mark({ class: 'tb-url-text' });
-const GAP = 3;
+export const BADGE_WIDTH = 10;
+export const urlMark = Decoration.mark({ class: 'tb-url-text' });
+export const GAP = 3;
 
 /** In the URL view, an existing tab line without a URL field shows only its URL. */
 function urlOnly(pl: { id?: number; url?: string }, ctx: DecorationContext): boolean {
@@ -213,6 +217,9 @@ export function build(doc: Text, ctx: DecorationContext): DecorationSet {
       if (prefix.group) {
         const g = ctx.groups.get(prefix.id);
         widget = new GroupDotWidget(g?.color ?? 'grey');
+      } else if (prefix.bookmark) {
+        // A bookmark line put into the tab buffer.
+        widget = new TabIconWidget(tabLine?.url ?? '', false);
       } else {
         const t = ctx.tabs.get(prefix.id);
         widget = new TabIconWidget(t?.url ?? '', t?.pinned ?? false);
@@ -264,26 +271,34 @@ export function atomicOf(set: DecorationSet): DecorationSet {
   return set.update({ filter: (from, to, d) => from < to && d.spec.widget !== undefined });
 }
 
-const decorations = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet;
-    atomic: DecorationSet;
-    constructor(view: EditorView) {
-      this.decorations = build(view.state.doc, view.state.field(contextField));
-      this.atomic = atomicOf(this.decorations);
-    }
-    update(u: ViewUpdate) {
-      if (u.docChanged || u.startState.field(contextField) !== u.state.field(contextField)) {
-        this.decorations = build(u.state.doc, u.state.field(contextField));
+/**
+ * Decorations from `make`, rebuilt when the text or `field` changes. Widgets that stand in for
+ * text (hidden ids, the tab character) are atomic, so the cursor skips them.
+ */
+export function decorationPlugin<C>(field: StateField<C>, make: (doc: Text, ctx: C) => DecorationSet): Extension {
+  return ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
+      atomic: DecorationSet;
+      constructor(view: EditorView) {
+        this.decorations = make(view.state.doc, view.state.field(field));
         this.atomic = atomicOf(this.decorations);
       }
-    }
-  },
-  {
-    decorations: (v) => v.decorations,
-    provide: (p) => EditorView.atomicRanges.of((view) => view.plugin(p)?.atomic ?? Decoration.none),
-  },
-);
+      update(u: ViewUpdate) {
+        if (u.docChanged || u.startState.field(field) !== u.state.field(field)) {
+          this.decorations = make(u.state.doc, u.state.field(field));
+          this.atomic = atomicOf(this.decorations);
+        }
+      }
+    },
+    {
+      decorations: (v) => v.decorations,
+      provide: (p) => EditorView.atomicRanges.of((view) => view.plugin(p)?.atomic ?? Decoration.none),
+    },
+  );
+}
+
+const decorations = decorationPlugin(contextField, build);
 
 /** Start of the last word on a line, outside its hidden prefix; Vim's `b` lands there. */
 function lastWordStart(state: EditorState, lineNumber: number): number {
@@ -319,7 +334,7 @@ export function clampedSelection(state: EditorState, before?: EditorSelection): 
   return changed ? EditorSelection.create(ranges, state.selection.mainIndex) : undefined;
 }
 
-const clampCursor = EditorView.updateListener.of((u) => {
+export const clampCursor = EditorView.updateListener.of((u) => {
   if (!u.selectionSet || !clampedSelection(u.state)) return;
   const before = u.startState.selection;
   queueMicrotask(() => {

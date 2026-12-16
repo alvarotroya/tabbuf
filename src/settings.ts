@@ -1,3 +1,4 @@
+import type { View } from './core/render';
 import { SYSTEM_THEME, themeById, themeCss } from './themes';
 
 export type OpenIn = 'tab' | 'popup';
@@ -18,6 +19,8 @@ export interface Settings {
   showUrls: Record<OpenIn, boolean>;
   /** Show titles when the editor opens; `gD` toggles and remembers. Off with URLs on is the URL view. */
   showTitles: Record<OpenIn, boolean>;
+  /** The view the bookmark buffer opens in; `gd` and `gD` there change it. */
+  bookmarkView: View;
   /** 'simple': skip the dialog when nothing closes, opens or loads a new URL. */
   confirm: ConfirmMode;
   /** Whether help was shown on first use. */
@@ -32,6 +35,7 @@ export const DEFAULTS: Settings = {
   showUrls: { tab: true, popup: false },
   showTitles: { tab: true, popup: true },
   confirm: 'always',
+  bookmarkView: 'both',
   seenHelp: false,
 };
 
@@ -44,6 +48,7 @@ export async function loadSettings(): Promise<Settings> {
   };
   if (settings.density !== 'compact') settings.density = 'comfortable';
   if (settings.confirm !== 'simple') settings.confirm = 'always';
+  if (!['both', 'titles', 'urls'].includes(settings.bookmarkView)) settings.bookmarkView = 'both';
   if (settings.theme !== SYSTEM_THEME.id && !themeById(settings.theme)) settings.theme = DEFAULTS.theme;
   return settings;
 }

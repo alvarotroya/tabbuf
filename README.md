@@ -74,6 +74,27 @@ All Vim editing works: counts, text objects, registers, visual mode, `.`, undo. 
 | `:cleanurls` | Remove tracking parameters (`utm_*`, `fbclid`, `gclid`, …) from URLs. Works on a range too |
 | `:options` | Open the settings |
 
+### Bookmarks
+
+`:e bookmarks` (or `:bm`) opens your bookmarks in a second buffer; tabbuf asks for the bookmarks permission the first time. `:e tabs`, `:e #` or `Ctrl-^` go back. Each buffer keeps its unsaved edits, and `:wa` writes both.
+
+```
+Bookmarks bar/
+    Work/
+        Jira board      https://jira.example.com/
+    Weather             https://weather.example.com/
+```
+
+- A folder is a line ending in `/`; what is indented under it is inside it. `>>` and `<<` move lines in and out of folders.
+- Unlike tabs, bookmarks and folders can be renamed by editing their text. `gd` and `gD` switch views as in the tab buffer.
+- Folders below the top level start folded: `za`, `zo`, `zc`, `zR`, `zM`. `dd`, `yy` and `>>` on a closed folder take it with its contents.
+- Deleting an open folder's line while its contents stay is refused, so they cannot fall into the folder above by accident. Unindent them first (`<`) to keep them.
+- The top folders (Bookmarks bar, Other bookmarks) and bookmarks set by an administrator cannot be changed.
+- Deleted bookmarks are saved first; `:undowrite` puts the last write's deletions back as new lines, which `:w` recreates (with new IDs and today's date). The last 20 writes are kept.
+- `:e bookmarks/Work` edits one folder. `:sort` sorts within folders, folders first; `:dedup` and `:cleanurls` work as on tabs. `:export` saves a bookmarks HTML file.
+- `yy` on a tab line and `]p` in the bookmark buffer bookmarks the tab; `]p` of a bookmark line in the tab buffer opens it, and of a folder, opens a tab group. `]p` puts lines at the cursor line's indentation.
+- `Enter` on a bookmark opens it in a new tab; on a folder it opens or closes the fold.
+
 `:sort`, `:groupby`, `:dedup` and `:cleanurls` only rewrite the buffer, so you can check or undo the result; `:w` applies it. Sorting keeps tabs in their group and leaves pinned tabs at the top.
 
 Tabs whose URL (ignoring the `#fragment`) appears on more than one line are marked `dup ×N`.

@@ -1,0 +1,387 @@
+import { EditorSelection, type EditorState, type Extension } from '@codemirror/state';
+import type { EditorView } from '@codemirror/view';
+import { getCM } from '@replit/codemirror-vim';
+import { applyBookmarkPlan, readBookmarks, storageJournal, type BookmarksApi } from '../../src/browser/bookmarks';
+import {
+  BOOKMARK_PREFIX,
+  cleanBookmarkUrls,
+  dedupBookmarkLines,
+  exportHtml,
+  findFolder,
+  findNode,
+  parseBookmarkLine,
+  planBookmarks,
+  renderBookmarks,
+  restoreEntry,
+  sortBookmarkLines,
+  type BookmarkNode,
+  type BookmarkPlan,
+  type BookmarkSection,
+  type BookmarkSortKey,
+  type RenderedBookmarks,
+  type TabLookup,
+} from '../../src/core/bookmarks';
+import { normalizeUrl } from '../../src/core/parse';
+import { URL_SEP, viewOf, viewOptions, type View } from '../../src/core/render';
+import { cleanUrl, detectView, duplicateKey, switchView } from '../../src/core/transforms';
+import type { LineError } from '../../src/core/types';
+import { bookmarkContext, bookmarkExtensions, setBookmarkContext, type BookmarkContext } from './bookmarkDecorations';
+import { foldLines, foldedLines } from './folding';
+import { plural, type Section } from './ui';
+
+/** What the editor page provides to the bookmark buffer. */
+export interface BookmarkEnv {
+  view(): EditorView;
+  /** Whether the bookmark buffer is on screen. */
+  active(): boolean;
+  makeState(text: string, extensions: Extension): EditorState;
+  showMessage(text: string, kind?: 'info' | 'error'): void;
+  confirm(title: string, sections: Section[]): Promise<boolean>;
+  rewrite(fn: (lines: string[]) => { lines: string[]; message: string }): void;
+  updateBar(): void;
+  jumpToLine(line: number): void;
+  titleWidth(): number;
+  tabs: TabLookup;
+  /** The view to start in. */
+  initialView(): View;
+  saveView(view: View): void;
+  /** Open a URL from a bookmark line, as Enter does. */
+  openUrl(url: string): void;
+}
+
+const api = () => chrome.bookmarks as unknown as BookmarksApi;
+const SECTIONS: BookmarkSection[] = ['Create', 'Move', 'Rename', 'Change URL', 'Delete'];
+const BOOKMARK_ID_LINE = /^(\s*\/b(\d+) )(.*)$/;
+
+/** Fold folders below the top level when the buffer first opens. */
+const DEEP_FOLDER = /^ {4,}\/b\d+ .*\/$/;
+
+export class BookmarkBuffer {
+  tree?: BookmarkNode;
+  base?: RenderedBookmarks;
+  /** The buffer as rendered in each view; any of them counts as unmodified. */
+  private texts: string[] = [];
+  rootId?: string;
+  private chosenView: View = 'both';
+  stale = false;
+  busy = false;
+  private importing = false;
+  private listening = false;
+  /** The journal entry put back with :undowrite, dropped once written. */
+  private restoring?: number;
+  /** The buffer's state while the tab buffer is on screen. */
+  parked?: EditorState;
+
+  constructor(
+    private env: BookmarkEnv,
+    private onRefused: (dropped: number, kept: number) => void,
+  ) {}
+
+  get loaded(): boolean {
+    return this.base !== undefined;
+  }
+
+  name(): string {
+    const root = this.rootId !== undefined ? this.base?.nodes.get(this.rootId) : undefined;
+    return root ? `bookmarks/${root.title}` : 'bookmarks';
+  }
+
+  private state(): EditorState | undefined {
+    return this.env.active() ? this.env.view().state : this.parked;
+  }
+
+  isModified(): boolean {
+    const s = this.state();
+    return s !== undefined && !this.texts.includes(s.doc.toString());
+  }
+
+  bufferView(): View {
+    const s = this.state();
+    if (!s || !this.base) return this.chosenView;
+    return detectView(s.doc.toString().split('\n'), this.base, this.chosenView, BOOKMARK_ID_LINE);
+  }
+
+  context(errors: LineError[] = []): BookmarkContext {
+    return { base: this.base, view: this.bufferView(), errors, titleWidth: this.env.titleWidth(), tabs: this.env.tabs };
+  }
+
+  /** Ask for the bookmarks permission; it must run soon after a key press. */
+  async permitted(): Promise<boolean> {
+    const permission = { permissions: ['bookmarks'] as chrome.runtime.ManifestPermission[] };
+    if (await chrome.permissions.contains(permission)) return true;
+    try {
+      return await chrome.permissions.request(permission);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Read the tree and make a state for it, rooted at the folder `path` names if given.
+   * Returns an error message instead when that fails.
+   */
+  async open(path?: string): Promise<EditorState | string> {
+    this.tree = await readBookmarks(api());
+    let rootId: string | undefined;
+    if (path) {
+      const folder = findFolder(this.tree, path);
+      if (!folder) return `E344: No folder "${path}" in bookmarks`;
+      rootId = folder.id;
+    }
+    this.rootId = rootId;
+    this.chosenView = this.env.initialView();
+    this.render();
+    this.listen();
+    const state = this.env.makeState(this.base!.text, bookmarkExtensions(this.onRefused));
+    const tr = state.update({ effects: [setBookmarkContext.of(this.context()), ...foldLines(state, (t) => DEEP_FOLDER.test(t))] });
+    return tr.state;
+  }
+
+  private render() {
+    this.base = renderBookmarks(this.tree!, { view: this.chosenView, rootId: this.rootId });
+    this.texts = (['both', 'titles', 'urls'] as const).map((v) => renderBookmarks(this.tree!, { view: v, rootId: this.rootId }).text);
+  }
+
+  /** Re-read the tree and show it, keeping the cursor line and folds. Needs the buffer on screen. */
+  async reload(fresh = false): Promise<void> {
+    const view = this.env.view();
+    const before = view.state.doc;
+    const tree = await readBookmarks(api());
+    if (!fresh && view.state.doc !== before) {
+      this.stale = true;
+      this.env.updateBar();
+      return;
+    }
+    if (!fresh && this.loaded) this.chosenView = this.bufferView();
+    const head = view.state.selection.main.head;
+    const cursorLine = view.state.doc.lineAt(head);
+    const cursorId = /^\s*\/b(\d+) /.exec(cursorLine.text)?.[1];
+    const folded = foldedLines(view.state);
+    const foldedIds = new Set([...folded].map((t) => /\/b(\d+) /.exec(t)?.[1]).filter(Boolean));
+    this.tree = tree;
+    if (this.rootId !== undefined && !findNode(tree, this.rootId)) this.rootId = undefined;
+    this.render();
+    this.stale = false;
+    let state = this.env.makeState(this.base!.text, bookmarkExtensions(this.onRefused));
+    state = state.update({
+      effects: [setBookmarkContext.of(this.context()), ...foldLines(state, (t) => foldedIds.has(/\/b(\d+) /.exec(t)?.[1]))],
+    }).state;
+    view.setState(state);
+    const index = cursorId !== undefined ? this.base!.lines.indexOf(cursorId) : -1;
+    this.env.jumpToLine(index !== -1 ? index : Math.min(cursorLine.number - 1, view.state.doc.lines - 1));
+    view.dispatch({ effects: setBookmarkContext.of(this.context()) });
+    this.env.updateBar();
+  }
+
+  /** Keep the buffer in step with changes made elsewhere: re-render when clean, else mark stale. */
+  private listen() {
+    if (this.listening) return;
+    this.listening = true;
+    let timer: number | undefined;
+    const changed = () => {
+      if (this.busy || this.importing) return;
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (this.busy) return;
+        const vim = this.env.active() ? getCM(this.env.view())?.state.vim : undefined;
+        if (this.env.active() && !this.isModified() && vim && !vim.insertMode && !vim.visualMode) void this.reload();
+        else {
+          this.stale = true;
+          this.env.updateBar();
+        }
+      }, 150);
+    };
+    const b = chrome.bookmarks;
+    b.onCreated.addListener(changed);
+    b.onRemoved.addListener(changed);
+    b.onChanged.addListener(changed);
+    b.onMoved.addListener(changed);
+    b.onChildrenReordered.addListener(changed);
+    b.onImportBegan.addListener(() => (this.importing = true));
+    b.onImportEnded.addListener(() => {
+      this.importing = false;
+      changed();
+    });
+  }
+
+  async write(force = false): Promise<boolean> {
+    if (this.busy || !this.base) return false;
+    this.busy = true;
+    try {
+      const view = this.env.view();
+      const result = planBookmarks(this.base, view.state.doc.toString(), this.bufferView(), this.env.tabs);
+      if (!result.ok) {
+        view.dispatch({ effects: setBookmarkContext.of(this.context(result.errors)) });
+        const first = result.errors[0]!;
+        this.env.jumpToLine(first.line);
+        this.env.showMessage(`${plural(result.errors.length, 'error')}. Line ${first.line + 1}: ${first.message}`, 'error');
+        return false;
+      }
+      const p = result.plan;
+      if (p.changes.length === 0) {
+        this.env.showMessage('No changes');
+        return true;
+      }
+      if (this.stale && !force) {
+        this.env.showMessage('W11: Bookmarks changed since the buffer was loaded. :e! reloads (drops your edits), :w! applies anyway', 'error');
+        return false;
+      }
+      if (!(await this.env.confirm(`Apply ${plural(p.changes.length, 'change')} to bookmarks?`, bookmarkSections(p)))) {
+        this.env.showMessage('Cancelled');
+        return false;
+      }
+      const { failures } = await applyBookmarkPlan(p, this.base.nodes, api(), storageJournal);
+      if (failures.length === 0 && this.restoring !== undefined) {
+        const time = this.restoring;
+        await storageJournal.save((await storageJournal.load()).filter((e) => e.time !== time));
+      }
+      this.restoring = undefined;
+      await this.reload(true);
+      if (failures.length > 0) this.env.showMessage(`${failures.length} action(s) failed: ${failures.join('; ')}`, 'error');
+      else this.env.showMessage(appliedMessage(p));
+      return failures.length === 0;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Switch views as one undoable edit; a field that was edited stays on its line. */
+  setView(next: View) {
+    if (!this.base) return;
+    const from = this.bufferView();
+    this.chosenView = next;
+    if (next !== from) this.env.rewrite((lines) => ({ lines: switchView(lines, this.base!, from, next, BOOKMARK_ID_LINE), message: '' }));
+    this.env.view().dispatch({ effects: setBookmarkContext.of(this.context()) });
+    this.env.saveView(next);
+  }
+
+  setField(field: 'urls' | 'titles', on: boolean) {
+    const o = viewOptions(this.bufferView());
+    const next = { urls: o.urls, titles: o.titles ?? true, [field]: on };
+    if (!next.urls && !next.titles) next[field === 'urls' ? 'titles' : 'urls'] = true;
+    this.setView(viewOf(next));
+  }
+
+  sort(from: number, to: number | undefined, key: BookmarkSortKey, reverse: boolean) {
+    const view = this.bufferView();
+    this.env.rewrite((lines) => ({ lines: sortBookmarkLines(lines, from, to ?? lines.length - 1, { key, reverse }, this.base!.nodes, view), message: '' }));
+  }
+
+  dedup(from: number, to: number | undefined) {
+    const view = this.bufferView();
+    this.env.rewrite((lines) => {
+      const r = dedupBookmarkLines(lines, from, to ?? lines.length - 1, this.base!.nodes, view, duplicateKey);
+      return { lines: r.lines, message: r.removed ? `Removed ${plural(r.removed, 'duplicate')}. :w to delete them` : 'No duplicates' };
+    });
+  }
+
+  cleanUrls(from: number, to: number | undefined) {
+    const view = this.bufferView();
+    this.env.rewrite((lines) => {
+      const r = cleanBookmarkUrls(lines, from, to ?? lines.length - 1, this.base!.nodes, view, cleanUrl);
+      return { lines: r.lines, message: r.changed ? `Removed tracking parameters from ${plural(r.changed, 'URL')}. :w to save them` : 'No tracking parameters' };
+    });
+  }
+
+  /** :undowrite: put the last write's deleted bookmarks back as new lines. */
+  async undoWrite() {
+    const entries = await storageJournal.load();
+    const entry = [...entries].reverse().find((e) => e.time !== this.restoring && e.removed.length > 0);
+    if (!entry) return this.env.showMessage('Nothing to restore: no write deleted bookmarks', 'error');
+    let first = -1;
+    let restored = 0;
+    this.env.rewrite((lines) => {
+      const r = restoreEntry(lines, entry);
+      first = r.firstLine;
+      restored = r.restored;
+      return { lines: r.lines, message: '' };
+    });
+    this.restoring = entry.time;
+    if (first !== -1) this.env.jumpToLine(first);
+    const when = new Date(entry.time).toLocaleString();
+    this.env.showMessage(`Restored ${plural(restored, 'bookmark')} deleted ${when}, as new lines (+). :w recreates them`);
+  }
+
+  /** :export: save the bookmarks on screen as a bookmarks HTML file. */
+  exportFile() {
+    if (!this.tree) return;
+    const nodes = this.rootId !== undefined ? [findNode(this.tree, this.rootId)!] : (this.tree.children ?? []);
+    const blob = new Blob([exportHtml(nodes)], { type: 'text/html' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `bookmarks-${new Date().toISOString().slice(0, 10)}.html`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    this.env.showMessage(`Saved ${a.download}. Chrome and other browsers can import it`);
+  }
+
+  /** Enter: open a bookmark's URL; on a folder, open or close its fold. */
+  enter(toggleFold: () => void) {
+    const view = this.env.view();
+    const line = view.state.doc.lineAt(view.state.selection.main.head);
+    const l = parseBookmarkLine(line.text, line.number - 1);
+    if ('message' in l || l.kind !== 'node') return;
+    const info = l.id !== undefined ? this.base?.nodes.get(l.id) : undefined;
+    if (info?.folder || (!info && l.text.endsWith('/'))) return toggleFold();
+    const at = l.text.lastIndexOf(URL_SEP);
+    const typed = at !== -1 ? l.text.slice(at + 1).trim() : this.bufferView() === 'urls' || !info ? l.text : undefined;
+    const url = (typed !== undefined ? normalizeUrl(typed) : undefined) ?? info?.url;
+    if (url) this.env.openUrl(url);
+  }
+
+  /** Counts for the status line. */
+  stats(): { bookmarks: number; folders: number; dup: number } {
+    const s = this.state();
+    let bookmarks = 0;
+    let folders = 0;
+    const counts = new Map<string, number>();
+    if (!s || !this.base) return { bookmarks, folders, dup: 0 };
+    const view = this.bufferView();
+    for (let i = 1; i <= s.doc.lines; i++) {
+      const raw = s.doc.line(i).text;
+      const m = BOOKMARK_PREFIX.exec(raw);
+      const info = m ? this.base.nodes.get(m[2]!) : undefined;
+      if (info?.folder) {
+        folders++;
+        continue;
+      }
+      if (!info) continue;
+      bookmarks++;
+      const text = m![3]!;
+      const at = text.lastIndexOf(URL_SEP);
+      const url = at !== -1 ? text.slice(at + 1).trim() : view === 'urls' ? text.trim() : info.url;
+      if (url) counts.set(duplicateKey(url), (counts.get(duplicateKey(url)) ?? 0) + 1);
+    }
+    let dup = 0;
+    for (const n of counts.values()) if (n > 1) dup += n;
+    return { bookmarks, folders, dup };
+  }
+
+  /** Re-apply the context, for example after the window was resized. */
+  refreshContext() {
+    const view = this.env.view();
+    view.dispatch({ effects: setBookmarkContext.of({ ...view.state.field(bookmarkContext), titleWidth: this.env.titleWidth() }) });
+  }
+}
+
+export function bookmarkSections(p: BookmarkPlan): Section[] {
+  const out: Section[] = [];
+  if (p.warnings.length) out.push(['Warning', p.warnings, 'warn']);
+  for (const s of SECTIONS) {
+    const items = p.changes.filter((c) => c.section === s).map((c) => c.text);
+    if (items.length) out.push([s, items]);
+  }
+  return out;
+}
+
+export function appliedMessage(p: BookmarkPlan): string {
+  const n = (s: BookmarkSection) => p.changes.filter((c) => c.section === s).length;
+  const parts = [
+    n('Create') && `created ${n('Create')}`,
+    n('Move') && `moved ${n('Move')}`,
+    n('Rename') && `renamed ${n('Rename')}`,
+    n('Change URL') && `changed ${plural(n('Change URL'), 'URL')}`,
+    n('Delete') && `deleted ${n('Delete')}`,
+  ].filter(Boolean);
+  return `Applied: ${parts.join(', ')}${n('Delete') ? '. :undowrite restores what was deleted' : ''}`;
+}

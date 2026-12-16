@@ -153,18 +153,33 @@ src/core/       pure TypeScript, unit tested, no browser APIs
   render.ts     window state -> buffer text
   parse.ts      buffer text -> lines with IDs, indentation, headers, errors
   plan.ts       (rendered state, parsed buffer) -> list of actions or errors
+  bookmarks.ts  the bookmark buffer: render, plan, journal entries, export, rewrites
 src/browser/    Chrome API calls
   state.ts      read a window's tabs and groups
   apply.ts      carry out a plan
+  bookmarks.ts  read the bookmark tree, apply a bookmark plan, keep the journal
 entrypoints/
   background.ts       shortcut, toolbar icon, popup window management
   manager/            the editor page (CodeMirror 6 + @replit/codemirror-vim)
+    bookmarkBuffer.ts the second buffer behind :e bookmarks
+    folding.ts        indentation folds and za/zo/zc/zR/zM
 ```
 
-Permissions: `tabs`, `tabGroups`, `favicon`, `storage` (settings, and the popup's window ID in session storage). No host permissions, no content scripts, no network access.
+Permissions: `tabs`, `tabGroups`, `favicon`, `storage` (settings, the bookmark journal, and the popup's window ID in session storage). `bookmarks` is optional and requested on the first `:e bookmarks`, so installing shows no bookmark warning. No host permissions, no content scripts, no network access.
+
+## Bookmark buffer
+
+`:e bookmarks` puts a second buffer in the same editor; the tab buffer's state is parked, with its undo history, and comes back with `:e tabs` or `Ctrl-^`. Vim registers are shared, so `yy` in one buffer and `]p` in the other converts lines: a tab line becomes a bookmark, a bookmark line opens a tab, a group header becomes a folder and the reverse.
+
+- Lines: `/b123 ` hidden prefix, then `title<TAB>url` like tabs; folders end in `/`. Depth is indentation, 4 spaces per level. Depth 0 is the top folders, which Chrome does not let us change.
+- A plan has creates (at the end of their parent), the children order of each changed folder (applied by moving each child to its index, parents first), updates (title, URL) and removals (only the top-most of a deleted subtree).
+- Deleting a folder: allowed when its contents are deleted with it, which is what `dd` on a closed fold does. Deleting an open folder's line while its children stay is an error; otherwise they would land in the folder above without the user meaning to.
+- Before removing, the subtree is saved with `getSubTree` to a journal in `storage.local` (last 20 writes). `:undowrite` turns the latest entry back into new lines in the buffer; the user writes them like any other edit. Restored bookmarks get new IDs and dates; Chrome has no way to keep them.
+- Folding is CodeMirror's `foldService` by indentation. Vim's linewise operators did not know about folds; the patch below lets them treat a closed fold as one line, as Vim does.
+- Top folders with the same name (account and device bookmarks, Chrome 134+) are labelled from the `syncing` field; older Chrome shows them without labels.
 
 ## Testing
 
 - Unit tests (Vitest) for render, parse, plan and the buffer rewrites; for the dialogs, messages and title column (`entrypoints/manager/ui.ts`); and, in jsdom, for the editor itself: Vim keys on URLs, hidden-ID protection, cursor clamping and decorations.
-- `@replit/codemirror-vim-core` is patched (`patches/`): its `iW`/`aW` looked for a word character first, so a WORD ending in a symbol, like most URLs, jumped to the next line; and it read `:m0` as a command named `m0`, where Vim command names are letters only.
+- `@replit/codemirror-vim-core` is patched (`patches/`): its `iW`/`aW` looked for a word character first, so a WORD ending in a symbol, like most URLs, jumped to the next line; it read `:m0` as a command named `m0`, where Vim command names are letters only; and linewise operators (`dd`, `yy`, `>>`, `V`) ignored closed folds. The editor sets `cm.foldedEnd`, which the patched operators use to extend a line to the end of its fold.
 - End-to-end tests (Playwright with Chromium and the built extension loaded): open tabs, drive the editor with Vim keys, write, and check the real tab state.

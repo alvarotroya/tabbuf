@@ -67,6 +67,17 @@
             <tr><td><kbd>:colorscheme</kbd> <i>name</i></td><td>Switch theme, e.g. <code>:colo tokyonight</code>; without a name, lists them</td></tr>
           </tbody>
         </table>
+        <h3>Bookmarks</h3>
+        <table>
+          <tbody>
+            <tr><td><kbd>:e bookmarks</kbd> · <kbd>:e tabs</kbd> · <kbd>Ctrl</kbd>+<kbd>^</kbd></td><td>Edit bookmarks · back to tabs · switch. Each keeps its unsaved edits</td></tr>
+            <tr><td><kbd>:e bookmarks/Work</kbd></td><td>Edit only one folder</td></tr>
+            <tr><td><code>Name/</code>, indented lines</td><td>A folder and what is in it; rename by editing the text</td></tr>
+            <tr><td><kbd>za</kbd> <kbd>zo</kbd> <kbd>zc</kbd> <kbd>zR</kbd> <kbd>zM</kbd></td><td>Fold; <kbd>dd</kbd> on a closed folder deletes it with its contents</td></tr>
+            <tr><td><kbd>yy</kbd> here, <kbd>]p</kbd> there</td><td>A tab line becomes a bookmark; a bookmark becomes a tab</td></tr>
+            <tr><td><kbd>:wa</kbd> · <kbd>:undowrite</kbd> · <kbd>:export</kbd></td><td>Write both · restore what the last write deleted · save an HTML file</td></tr>
+          </tbody>
+        </table>
         <p class="muted">
           Colours: grey, blue, red, yellow, green, pink, purple, cyan, orange. Tabs cannot be renamed: edited titles are
           ignored and restored; name a group instead. Search and <kbd>:s</kbd> use JavaScript regular expressions.

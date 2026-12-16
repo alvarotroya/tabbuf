@@ -11,7 +11,11 @@ export const COMMANDS: [name: string, short: string, description: string][] = [
   ['wq', 'wq', 'Apply and close'],
   ['xit', 'x', 'Apply and close'],
   ['quit', 'q', 'Close (:q! discards changes)'],
-  ['edit', 'e', 'Reload from the browser (:e! discards changes)'],
+  ['edit', 'e', 'Reload (:e! discards changes); :e bookmarks, :e tabs, :e # switch buffers'],
+  ['wall', 'wa', 'Apply changes in both buffers'],
+  ['bm', 'bm', 'Edit bookmarks; :bm folder roots the buffer at a folder'],
+  ['undowrite', 'undow', 'Put back the bookmarks the last write deleted'],
+  ['export', 'exp', 'Save bookmarks as an HTML file browsers can import'],
   ['sort', 'sor', 'Sort tabs by title, url or domain (! reverses)'],
   ['groupby', 'groupb', 'Group ungrouped tabs that share a domain'],
   ['dedup', 'ded', 'Delete duplicate tabs'],
@@ -75,7 +79,7 @@ export function commandOf(typed: string): string | undefined {
  * Matches for the text on the `:` line. `head` is the text kept in front of the match: the
  * range, or the command and the space after it.
  */
-export function complete(input: string, themes: string[]): { head: string; items: Item[] } {
+export function complete(input: string, themes: string[], folders: string[] = []): { head: string; items: Item[] } {
   const range = RANGE.exec(input)![0];
   const rest = input.slice(range.length);
   const m = /^([a-zA-Z]*)(!?)(\s+)(.*)$/.exec(rest);
@@ -89,7 +93,16 @@ export function complete(input: string, themes: string[]): { head: string; items
   const last = arg!.split(/\s+/).pop()!;
   const argHead = head + arg!.slice(0, arg!.length - last.length);
   const pick = (list: Item[]) => ({ head: argHead, items: list.filter((i) => i.value.startsWith(last.toLowerCase())) });
+  // Folder paths contain spaces, so they match the whole argument, ignoring case.
+  const pickPath = (list: string[]) => ({
+    head,
+    items: list.filter((v) => v.toLowerCase().startsWith(arg!.toLowerCase())).map((value) => ({ value, description: '' })),
+  });
   switch (commandOf(name!)) {
+    case 'edit':
+      return pickPath(['bookmarks', 'tabs', '#', ...folders.map((f) => `bookmarks/${f}`)]);
+    case 'bm':
+      return pickPath(folders);
     case 'set':
       return pick(OPTIONS);
     case 'colorscheme':

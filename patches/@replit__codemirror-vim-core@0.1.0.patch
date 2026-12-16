@@ -1,8 +1,34 @@
 diff --git a/vim.js b/vim.js
-index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..761acb22fbc7b9956f233af3365b297fb245a3e9 100644
+index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..33dcf7c4b0bf905923b26c3858596f86314b9553 100644
 --- a/vim.js
 +++ b/vim.js
-@@ -4034,7 +4034,8 @@ export function initVim(CM) {
+@@ -2151,7 +2151,7 @@ export function initVim(CM) {
+                 ranges[i].head.ch = lineLength(cm, ranges[i].head.line);
+               }
+             } else if (mode == 'line') {
+-              ranges[0].head = new Pos(ranges[0].head.line + 1, 0);
++              ranges[0].head = new Pos(foldedEnd(cm, ranges[0].head.line) + 1, 0);
+             }
+           }
+         } else {
+@@ -4006,7 +4006,15 @@ export function initVim(CM) {
+   function expandSelectionToLine(_cm, curStart, curEnd) {
+     curStart.ch = 0;
+     curEnd.ch = 0;
+-    curEnd.line++;
++    curEnd.line = foldedEnd(_cm, curEnd.line) + 1;
++  }
++  /**
++   * The last line hidden by a closed fold that starts on `line`, or `line`. Lets linewise
++   * operators (dd, yy, >>) take a closed fold as a whole, as in Vim. The editor sets
++   * `cm.foldedEnd`; without it there are no folds.
++   */
++  function foldedEnd(cm, line) {
++    return cm && cm.foldedEnd ? cm.foldedEnd(line) : line;
+   }
+ 
+   /** @arg {string} [text] */
+@@ -4034,7 +4042,8 @@ export function initVim(CM) {
      var wordOnNextLine;
      // Seek to first word or non-whitespace character, depending on if
      // noSymbol is true.
@@ -12,7 +38,7 @@ index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..761acb22fbc7b9956f233af3365b297f
      if (innerWord && /\s/.test(line.charAt(idx))) {
        test = function(/** @type {string} */ ch) { return /\s/.test(ch); };
      } else {
-@@ -5723,7 +5724,8 @@ export function initVim(CM) {
+@@ -5723,7 +5732,8 @@ export function initVim(CM) {
  
        inputStream.eatSpace();
        // Parse command name.

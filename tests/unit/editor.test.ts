@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { history } from '@codemirror/commands';
+import { indentUnit } from '@codemirror/language';
 import { EditorSelection, EditorState, type Extension, type TransactionSpec } from '@codemirror/state';
 import { Decoration, EditorView } from '@codemirror/view';
 import { Vim, getCM, vim } from '@replit/codemirror-vim';
@@ -269,5 +270,35 @@ describe('editor setup', () => {
     const ext: Extension = bufferExtensions(() => {});
     expect(() => EditorState.create({ doc: rendered.text, extensions: ext })).not.toThrow();
     expect(Decoration.none.size).toBe(0);
+  });
+});
+
+describe('closed folds', () => {
+  it('dd, yy and >> take a closed fold as a whole', async () => {
+    const { folding, foldedEnd, foldLines } = await import('../../entrypoints/manager/folding');
+    const doc = ['/b1 Bar/', '    /b2 Work/', '        /b3 Jira', '        /b4 CI', '    /b5 Weather'].join('\n');
+    const make = () => {
+      const v = new EditorView({ parent: document.body, state: EditorState.create({ doc, extensions: [vim({ status: false }), history(), folding(), indentUnit.of('    ')] }) });
+      v.dispatch({ effects: foldLines(v.state, (t) => t.includes('/b2 ')) });
+      (getCM(v) as unknown as { foldedEnd: (l: number) => number }).foldedEnd = (l) => foldedEnd(v.state, l);
+      cursorOn(v, 2, 8);
+      view = v;
+      return v;
+    };
+    let v = make();
+    expect(foldedEnd(v.state, 1)).toBe(3);
+    keys(v, 'd', 'd');
+    expect(v.state.doc.toString()).toBe('/b1 Bar/\n    /b5 Weather');
+    v.destroy();
+
+    v = make();
+    keys(v, 'y', 'y', 'G', 'p');
+    expect(v.state.doc.lines).toBe(8);
+    expect(line(v, 8)).toBe('        /b4 CI');
+    v.destroy();
+
+    v = make();
+    keys(v, '>', '>');
+    expect(v.state.doc.toString().split('\n').slice(1, 4)).toEqual(['        /b2 Work/', '            /b3 Jira', '            /b4 CI']);
   });
 });

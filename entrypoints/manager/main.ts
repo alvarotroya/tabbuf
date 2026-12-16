@@ -1,5 +1,5 @@
 import { history, historyKeymap, defaultKeymap, insertTab } from '@codemirror/commands';
-import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState, Prec, type Extension } from '@codemirror/state';
 import { indentUnit } from '@codemirror/language';
 import {
   EditorView,
@@ -34,7 +34,11 @@ import {
 } from '../../src/core/transforms';
 import { DEFAULTS, applyLook, loadSettings, onSettingsChanged, saveSettings, type Settings } from '../../src/settings';
 import { SYSTEM_THEME, THEMES, themeById } from '../../src/themes';
+import { folderPaths } from '../../src/core/bookmarks';
+import { BookmarkBuffer } from './bookmarkBuffer';
+import { bookmarkContext } from './bookmarkDecorations';
 import { complete, cycle, type Item } from './complete';
+import { foldCommands, foldedEnd, folding } from './folding';
 import { bufferExtensions, contextField, setContext, type DecorationContext } from './decorations';
 import {
   appliedMessage,
@@ -44,6 +48,7 @@ import {
   fitTitleWidth,
   helpCloses,
   plural,
+  type Section,
   rewriteSpec,
   scrollAmount,
   uncaughtMessage,
@@ -81,14 +86,29 @@ let popupWindowId: number | undefined;
 /** Tab mode: the tab to return to when the editor closes. */
 let fromTabId = Number(params.get('from')) || undefined;
 
-function isModified(): boolean {
-  const text = view.state.doc.toString();
-  return !renderedTexts.includes(text);
+/** Which buffer is on screen. The other one keeps its state in `parkedTabs` or `bookmarks.parked`. */
+let active: 'tabs' | 'bookmarks' = 'tabs';
+let parkedTabs: EditorState | undefined;
+let bookmarks: BookmarkBuffer;
+
+/** The tab buffer's state, on screen or parked. */
+function tabState(): EditorState {
+  return active === 'tabs' ? view.state : parkedTabs!;
 }
 
-/** The view the buffer is in, which follows undo and redo of a view switch. */
+/** Whether the tab buffer has unsaved changes. */
+function isModified(): boolean {
+  return !renderedTexts.includes(tabState().doc.toString());
+}
+
+/** Whether either buffer has unsaved changes. */
+function anyModified(): boolean {
+  return isModified() || (bookmarks?.loaded === true && bookmarks.isModified());
+}
+
+/** The view the tab buffer is in, which follows undo and redo of a view switch. */
 function bufferView(): View {
-  return view ? detectView(view.state.doc.toString().split('\n'), rendered, chosenView) : chosenView;
+  return view ? detectView(tabState().doc.toString().split('\n'), rendered, chosenView) : chosenView;
 }
 
 const VIEW_NAMES: Record<View, string> = { both: 'titles+urls', titles: 'titles', urls: 'urls' };
@@ -123,6 +143,7 @@ function bufferStats(): { dup: number; edited: number } {
 
 function updateBar() {
   if (!statusDom || !view) return;
+  if (active === 'bookmarks') return updateBookmarkBar();
   const groups = new Set(base.tabs.map((t) => t.groupId).filter((g) => g !== -1)).size;
   const { dup, edited } = bufferStats();
   const line = view.state.doc.lineAt(view.state.selection.main.head).number;
@@ -149,6 +170,32 @@ function updateBar() {
   statusDom.replaceChildren(left, right);
 }
 
+function statusSpan(text: string, cls: string) {
+  const s = document.createElement('span');
+  s.className = cls;
+  s.textContent = text;
+  return s;
+}
+
+function updateBookmarkBar() {
+  const { bookmarks: count, folders, dup } = bookmarks.stats();
+  const line = view.state.doc.lineAt(view.state.selection.main.head).number;
+  const left = statusSpan('', 'tb-status-left');
+  left.append(statusSpan(mode.toUpperCase(), `tb-mode tb-mode-${mode.split(' ')[0]}`));
+  left.append(statusSpan(bookmarks.name() + (bookmarks.isModified() ? ' [+]' : ''), 'tb-name'));
+  if (bookmarks.stale) left.append(statusSpan('bookmarks changed · Ctrl-L reloads', 'tb-stale'));
+  left.append(statusSpan(VIEW_NAMES[bookmarks.bufferView()], 'tb-view'));
+  const hints = statusSpan('', 'tb-hints');
+  hints.innerHTML = '<kbd>:w</kbd> apply · <kbd>Ctrl-^</kbd> tabs · <kbd>za</kbd> fold · <kbd>g?</kbd> help';
+  left.append(hints);
+  const parts = [plural(count, 'bookmark'), plural(folders, 'folder')];
+  if (dup) parts.push(`${dup} dup`);
+  parts.push(`${line}/${view.state.doc.lines}`);
+  const right = statusSpan(parts.join(' · '), 'tb-status-right');
+  if (pendingKeys) right.prepend(statusSpan(pendingKeys, 'tb-pending'));
+  statusDom!.replaceChildren(left, right);
+}
+
 const statusPanel = (): Panel => {
   const dom = document.createElement('div');
   dom.className = 'tb-status';
@@ -169,7 +216,7 @@ function titleWidth(): number {
   return view ? fitTitleWidth(view.scrollDOM.clientWidth, view.defaultCharacterWidth, cap) : cap;
 }
 
-function context(errors: LineError[] = view?.state.field(contextField).errors ?? []): DecorationContext {
+function context(errors: LineError[] = view?.state.field(contextField, false)?.errors ?? []): DecorationContext {
   return {
     tabs: new Map(base.tabs.map((t) => [t.id, t])),
     groups: new Map(base.groups.map((g) => [g.id, g])),
@@ -201,7 +248,10 @@ function setNumbers(next: typeof numbers) {
 const fitTitles = EditorView.updateListener.of((u) => {
   if (!u.geometryChanged) return;
   const width = titleWidth();
-  if (width !== u.state.field(contextField).titleWidth) queueMicrotask(() => view.dispatch({ effects: setContext.of(context()) }));
+  const tabs = u.state.field(contextField, false);
+  if (tabs && width !== tabs.titleWidth) queueMicrotask(() => view.dispatch({ effects: setContext.of(context()) }));
+  const marks = u.state.field(bookmarkContext, false);
+  if (marks && width !== marks.titleWidth) queueMicrotask(() => bookmarks.refreshContext());
 });
 
 /** Relative numbers depend on the cursor line; redraw them when it changes. */
@@ -213,8 +263,9 @@ const relativeNumbers = EditorView.updateListener.of((u) => {
 });
 
 function refused(dropped: number, kept: number) {
-  if (kept === 0) showMessage('Refused: that edit would change a hidden tab id and point the line at another tab', 'error');
-  else showMessage(`Skipped ${plural(dropped, 'change')} inside hidden tab ids; made the other ${kept}`, 'error');
+  const what = active === 'tabs' ? 'tab' : 'bookmark';
+  if (kept === 0) showMessage(`Refused: that edit would change a hidden ${what} id and point the line at another ${what}`, 'error');
+  else showMessage(`Skipped ${plural(dropped, 'change')} inside hidden ${what} ids; made the other ${kept}`, 'error');
 }
 
 /** Tab id on the cursor line, or undefined. */
@@ -235,8 +286,8 @@ interface CursorRef {
 function cursorRef(): CursorRef {
   const state = view.state;
   const line = state.doc.lineAt(state.selection.main.head);
-  const m = /^\s*\/(g?)(\d+) /.exec(line.text);
-  const ref: LineRef | undefined = m ? { kind: m[1] ? 'group' : 'tab', id: Number(m[2]) } : undefined;
+  const m = /^\s*\/([gb]?)(\d+) /.exec(line.text);
+  const ref: LineRef | undefined = m && m[1] !== 'b' ? { kind: m[1] ? 'group' : 'tab', id: Number(m[2]) } : undefined;
   const col = state.selection.main.head - line.from - (m ? m[0].length : 0);
   return { ref, line: line.number - 1, col: Math.max(col, 0) };
 }
@@ -248,12 +299,21 @@ function lineOf(r: Rendered, at: CursorRef): number {
 
 function cursorAt(doc: EditorState['doc'], lineIndex: number, col = 0): number {
   const line = doc.line(Math.min(lineIndex + 1, doc.lines));
-  const m = /^\s*\/g?\d+ /.exec(line.text);
+  const m = /^\s*\/[gb]?\d+ /.exec(line.text);
   const start = line.from + (m ? m[0].length : 0);
   return Math.min(start + col, Math.max(line.to - 1, start));
 }
 
 function createState(text: string, cursor: number): EditorState {
+  return makeState(text, cursor, [
+    EditorView.contentAttributes.of({ 'aria-label': 'Tabs buffer' }),
+    placeholder('No other tabs in this window. Type a URL on a new line and :w to open it'),
+    bufferExtensions(refused),
+  ]);
+}
+
+/** A buffer's state: the editor shared by the tab and bookmark buffers, plus `own`. */
+function makeState(text: string, cursor: number, own: Extension): EditorState {
   return EditorState.create({
     doc: text,
     selection: EditorSelection.cursor(cursor),
@@ -269,12 +329,12 @@ function createState(text: string, cursor: number): EditorState {
         keymap.of([{ key: 'Tab', run: (v) => (getCM(v)?.state.vim?.insertMode ? insertTab(v) : false) }]),
       ),
       keymap.of([...defaultKeymap, ...historyKeymap]),
-      EditorView.contentAttributes.of({ 'aria-label': 'Tabs buffer', spellcheck: 'false', autocapitalize: 'off' }),
-      placeholder('No other tabs in this window. Type a URL on a new line and :w to open it'),
+      EditorView.contentAttributes.of({ spellcheck: 'false', autocapitalize: 'off' }),
       numbersCompartment.of(lineNumberExtension()),
       relativeNumbers,
       fitTitles,
-      bufferExtensions(refused),
+      folding(),
+      own,
       EditorView.updateListener.of((u) => {
         if (u.docChanged) {
           updateBar();
@@ -296,6 +356,11 @@ async function readTarget(): Promise<WindowState> {
  * which clears undo: undoing across a re-render would edit the wrong lines.
  */
 async function reload({ fresh = false, keepTab }: { fresh?: boolean; keepTab?: number } = {}) {
+  if (view && active !== 'tabs') {
+    // The tab buffer is parked; it re-renders when it comes back on screen.
+    stale = true;
+    return;
+  }
   const docBefore = view?.state.doc;
   const next = await readTarget();
   if (!fresh && view && view.state.doc !== docBefore) {
@@ -340,6 +405,8 @@ function watchMode() {
   if (!cm) return;
   mode = 'normal';
   pendingKeys = '';
+  // Linewise operators (dd, yy, >>) take a closed fold as a whole; see the Vim library patch.
+  (cm as unknown as { foldedEnd: (line: number) => number }).foldedEnd = (line) => foldedEnd(view.state, line);
   cm.on('vim-mode-change', (e: { mode: string; subMode?: string }) => {
     mode = e.mode + (e.subMode === 'linewise' ? ' line' : e.subMode === 'blockwise' ? ' block' : '');
     updateBar();
@@ -357,9 +424,13 @@ function watchMode() {
 }
 
 function confirm(p: Plan): Promise<boolean> {
+  return confirmSections(`Apply ${plural(p.changes.length, 'change')}?`, changeSections(p));
+}
+
+function confirmSections(title: string, sections: Section[]): Promise<boolean> {
   confirmBody.replaceChildren();
-  $('confirm-title').textContent = `Apply ${plural(p.changes.length, 'change')}?`;
-  for (const [title, items, cls] of changeSections(p)) {
+  $('confirm-title').textContent = title;
+  for (const [title, items, cls] of sections) {
     const h = document.createElement('h3');
     h.textContent = `${title} (${items.length})`;
     const ul = document.createElement('ul');
@@ -431,7 +502,12 @@ async function write(force = false): Promise<boolean> {
       showMessage('The window was closed', 'error');
       return false;
     }
-    const result = planBuffer(base, { ...rendered, urlView: bufferView() === 'urls' }, view.state.doc.toString(), current);
+    const result = planBuffer(
+      base,
+      { ...rendered, urlView: bufferView() === 'urls', bookmarkUrl: (id) => bookmarks.base?.nodes.get(id)?.url },
+      view.state.doc.toString(),
+      current,
+    );
     if (!result.ok) {
       const { errors } = result;
       view.dispatch({ effects: setContext.of(context(errors)) });
@@ -473,8 +549,9 @@ async function write(force = false): Promise<boolean> {
 }
 
 function close(force = false): void {
-  if (!force && isModified()) {
-    showMessage('E37: No write since last change (add ! to override)', 'error');
+  if (!force && anyModified()) {
+    const which = isModified() ? (bookmarks.loaded && bookmarks.isModified() ? 'tabs and bookmarks' : 'tabs') : 'bookmarks';
+    showMessage(`E37: No write since last change in ${which} (:wa writes both, add ! to discard)`, 'error');
     return;
   }
   closing = true;
@@ -486,6 +563,78 @@ function close(force = false): void {
 async function closeTab(goTo = fromTabId) {
   if (goTo !== undefined) await chrome.tabs.update(goTo, { active: true }).catch(() => undefined);
   if (selfTabId !== undefined) await chrome.tabs.remove(selfTabId);
+}
+
+/** Enter on a bookmark: open it in a new tab, and close the editor unless something is unsaved. */
+async function openBookmark(url: string) {
+  const tab = await chrome.tabs.create({ windowId, url, active: true });
+  if (anyModified()) return showMessage('Opened in a new tab. The editor stays open: there are unsaved changes');
+  closing = true;
+  if (isPopup) {
+    await chrome.windows.update(windowId, { focused: true });
+    window.close();
+  } else await closeTab(tab.id);
+}
+
+/**
+ * Put the tab or bookmark buffer on screen. The bookmark buffer is read, after asking for the
+ * permission, the first time or when `path` names a folder to root it at.
+ */
+async function switchTo(name: 'tabs' | 'bookmarks', path?: string, force = false, quiet = false) {
+  if (name === 'tabs') {
+    if (active === 'tabs') return;
+    bookmarks.parked = view.state;
+    active = 'tabs';
+    view.setState(parkedTabs!);
+    parkedTabs = undefined;
+  } else if (!bookmarks.loaded || path !== undefined) {
+    if (active === 'bookmarks' && bookmarks.isModified() && !force) {
+      return showMessage('E37: No write since last change (add ! to override)', 'error');
+    }
+    if (!(await bookmarks.permitted())) {
+      return showMessage('tabbuf needs permission to read and change your bookmarks. :e bookmarks asks again', 'error');
+    }
+    const state = await bookmarks.open(path || undefined);
+    if (typeof state === 'string') return showMessage(state, 'error');
+    if (active === 'tabs') parkedTabs = view.state;
+    active = 'bookmarks';
+    view.setState(state);
+    view.dispatch({ selection: EditorSelection.cursor(cursorAt(view.state.doc, 0)) });
+  } else {
+    if (active === 'bookmarks') return;
+    parkedTabs = view.state;
+    active = 'bookmarks';
+    view.setState(bookmarks.parked!);
+    bookmarks.parked = undefined;
+  }
+  watchMode();
+  setNumbers(numbers);
+  updateBar();
+  view.focus();
+  if (!quiet) showMessage(active === 'tabs' ? 'Tabs' : `${bookmarks.name()}: Ctrl-^ goes back to tabs`);
+  if (active === 'tabs' && stale && !isModified()) await reload();
+}
+
+function alternate() {
+  void switchTo(active === 'tabs' ? 'bookmarks' : 'tabs');
+}
+
+/** :wa: write each buffer with unsaved changes, then come back to the one on screen. */
+async function writeAll(force: boolean) {
+  const start = active;
+  const results: string[] = [];
+  for (const name of ['tabs', 'bookmarks'] as const) {
+    const modified = name === 'tabs' ? isModified() : bookmarks.loaded && bookmarks.isModified();
+    if (!modified) continue;
+    await switchTo(name, undefined, false, true);
+    const ok = name === 'tabs' ? await write(force) : await bookmarks.write(force);
+    // A failed write stays on screen with its errors.
+    if (!ok) return false;
+    results.push(`${name === 'tabs' ? 'Tabs' : 'Bookmarks'}: ${messageEl.textContent}`);
+  }
+  await switchTo(start, undefined, false, true);
+  showMessage(results.length ? results.join(' · ') : 'No changes');
+  return true;
 }
 
 async function goToTab() {
@@ -505,7 +654,7 @@ async function goToTab() {
 /** The shortcut was pressed in another window while this popup is open. */
 function retarget(target: number) {
   if (target === windowId) return;
-  if (isModified()) {
+  if (anyModified()) {
     showMessage('Unsaved changes for the previous window: :w to apply or :q! to discard, then try again', 'error');
     return;
   }
@@ -582,8 +731,9 @@ function rewrite(fn: (lines: string[]) => { lines: string[]; message: string }) 
   const text = lines.join('\n');
   if (text !== before) {
     const at = cursorRef();
+    const id = /^\s*(\/[gb]?\d+ )/.exec(view.state.doc.lineAt(view.state.selection.main.head).text)?.[1];
     view.dispatch(rewriteSpec(before, text));
-    const index = at.ref ? lines.findIndex((l) => new RegExp(`^\\s*\\/${at.ref!.kind === 'group' ? 'g' : ''}${at.ref!.id} `).test(l)) : -1;
+    const index = id ? lines.findIndex((l) => l.trimStart().startsWith(id)) : -1;
     view.dispatch({ selection: EditorSelection.cursor(cursorAt(view.state.doc, index === -1 ? Math.min(at.line, lines.length - 1) : index, at.col)) });
   }
   if (message) showMessage(message);
@@ -591,23 +741,50 @@ function rewrite(fn: (lines: string[]) => { lines: string[]; message: string }) 
 
 function defineVimCommands() {
   const bang = (p: { input: string; argString?: string }) => p.input.includes('!') || !!p.argString?.includes('!');
-  Vim.defineEx('write', 'w', (_cm, p) => void write(bang(p)));
-  Vim.defineEx('wq', 'wq', (_cm, p) => void write(bang(p)).then((ok) => ok && close(true)));
-  Vim.defineEx('xit', 'x', (_cm, p) => void write(bang(p)).then((ok) => ok && close(true)));
+  const writeActive = (force: boolean) => (active === 'bookmarks' ? bookmarks.write(force) : write(force));
+  const tabsOnly = (what: string) => {
+    if (active === 'tabs') return false;
+    showMessage(`${what} works in the tab buffer. Ctrl-^ goes there`, 'error');
+    return true;
+  };
+  const bookmarksOnly = (what: string) => {
+    if (active === 'bookmarks') return false;
+    showMessage(`${what} works in the bookmark buffer: :e bookmarks`, 'error');
+    return true;
+  };
+  Vim.defineEx('write', 'w', (_cm, p) => void writeActive(bang(p)));
+  Vim.defineEx('wq', 'wq', (_cm, p) => void writeActive(bang(p)).then((ok) => ok && close()));
+  Vim.defineEx('xit', 'x', (_cm, p) => void writeActive(bang(p)).then((ok) => ok && close()));
+  Vim.defineEx('wall', 'wa', (_cm, p) => void writeAll(bang(p)));
   Vim.defineEx('quit', 'q', (_cm, p) => close(bang(p)));
   Vim.defineEx('edit', 'e', (_cm, p) => {
+    const arg = (p.argString ?? '').replace('!', '').trim();
+    if (arg === '#') return alternate();
+    if (/^tabs?$/i.test(arg)) return void switchTo('tabs');
+    const m = /^(?:bookmarks?|bm)(?:\/(.*))?$/i.exec(arg);
+    if (m) return void switchTo('bookmarks', m[1] ?? (active === 'bookmarks' ? '' : undefined), bang(p));
+    if (arg) return showMessage(`E32: :e takes tabs, bookmarks, bookmarks/folder or #, not "${arg}"`, 'error');
+    if (active === 'bookmarks') {
+      if (bookmarks.isModified() && !bang(p)) return showMessage('E37: No write since last change (add ! to override)', 'error');
+      return void bookmarks.reload(true).then(() => showMessage('Reloaded'));
+    }
     if (isModified() && !bang(p)) {
       showMessage('E37: No write since last change (add ! to override)', 'error');
     } else void reload({ fresh: true }).then(() => showMessage('Reloaded'));
   });
+  Vim.defineEx('bm', 'bm', (_cm, p) => void switchTo('bookmarks', (p.argString ?? '').trim() || undefined));
+  Vim.defineEx('undowrite', 'undow', () => !bookmarksOnly(':undowrite') && void bookmarks.undoWrite());
+  Vim.defineEx('export', 'exp', () => !bookmarksOnly(':export') && bookmarks.exportFile());
   Vim.defineEx('sort', 'sor', (_cm, p) => {
     const args = (p.argString ?? '').replace('!', ' ').trim().toLowerCase();
     const key: SortKey | undefined = args === '' ? 'title' : (['title', 'url', 'domain'] as const).find((k) => k === args);
     if (!key) return showMessage('Usage: :sort[!] [title|url|domain]', 'error');
     const [from, to] = range(p);
+    if (active === 'bookmarks') return bookmarks.sort(from, to, key, bang(p));
     rewrite((lines) => ({ lines: sortLines(lines, from, to ?? lines.length - 1, { key, reverse: bang(p) }, lookup), message: '' }));
   });
   Vim.defineEx('groupby', 'groupb', (_cm, p) => {
+    if (tabsOnly(':groupby')) return;
     const what = (p.argString ?? '').trim().toLowerCase() || 'domain';
     if (what !== 'domain') return showMessage('Usage: :groupby domain', 'error');
     rewrite((lines) => {
@@ -620,6 +797,7 @@ function defineVimCommands() {
   });
   Vim.defineEx('dedup', 'ded', (_cm, p) => {
     const [from, to] = range(p);
+    if (active === 'bookmarks') return bookmarks.dedup(from, to);
     rewrite((lines) => {
       const r = dedupLines(lines, from, to ?? lines.length - 1, lookup);
       return {
@@ -630,6 +808,7 @@ function defineVimCommands() {
   });
   Vim.defineEx('cleanurls', 'cleanu', (_cm, p) => {
     const [from, to] = range(p);
+    if (active === 'bookmarks') return bookmarks.cleanUrls(from, to);
     const v = bufferView();
     rewrite((lines) => {
       const r = cleanUrls(lines, from, to ?? lines.length - 1, lookup, v);
@@ -652,7 +831,8 @@ function defineVimCommands() {
         return { lines, message: '' };
       }
       const n = to - from + 1;
-      return { lines: out, message: copy ? `${plural(n, 'line')} copied. :w to duplicate the tabs` : `${plural(n, 'line')} moved` };
+      const what = active === 'tabs' ? 'duplicate the tabs' : 'create the copies';
+      return { lines: out, message: copy ? `${plural(n, 'line')} copied. :w to ${what}` : `${plural(n, 'line')} moved` };
     });
   };
   Vim.defineEx('move', 'm', moveOrCopy(false));
@@ -661,8 +841,9 @@ function defineVimCommands() {
   Vim.defineEx('help', 'h', () => showHelp());
   for (const field of ['urls', 'titles'] as const) {
     Vim.defineOption(field, undefined, 'boolean', [], (value?: boolean, cm?: unknown) => {
-      if (value === undefined) return viewOptions(bufferView())[field] !== false;
-      if (cm) setField(field, value);
+      if (value === undefined) return viewOptions(active === 'bookmarks' ? bookmarks.bufferView() : bufferView())[field] !== false;
+      if (cm && active === 'bookmarks') bookmarks.setField(field, value);
+      else if (cm) setField(field, value);
       return undefined;
     });
   }
@@ -690,15 +871,28 @@ function defineVimCommands() {
     }
     void saveSettings({ theme: name });
   });
-  Vim.defineAction('tbGoToTab', () => void goToTab());
+  const toggle = (field: 'urls' | 'titles') => {
+    if (active === 'tabs') return toggleField(field);
+    bookmarks.setField(field, !viewOptions(bookmarks.bufferView())[field]);
+    updateBar();
+  };
+  Vim.defineAction('tbGoToTab', () => (active === 'tabs' ? void goToTab() : bookmarks.enter(() => foldCommands.za(view))));
   Vim.defineAction('tbClose', () => close());
   Vim.defineAction('tbHelp', () => showHelp());
-  Vim.defineAction('tbToggleUrls', () => toggleField('urls'));
-  Vim.defineAction('tbToggleTitles', () => toggleField('titles'));
+  Vim.defineAction('tbToggleUrls', () => toggle('urls'));
+  Vim.defineAction('tbToggleTitles', () => toggle('titles'));
+  Vim.defineAction('tbAlternate', () => alternate());
   Vim.defineAction('tbReload', () => {
-    if (isModified()) showMessage('Unsaved changes. Use :e! to discard them and reload', 'error');
-    else void reload().then(() => showMessage('Reloaded'));
+    const modified = active === 'tabs' ? isModified() : bookmarks.isModified();
+    if (modified) showMessage('Unsaved changes. Use :e! to discard them and reload', 'error');
+    else void (active === 'tabs' ? reload() : bookmarks.reload()).then(() => showMessage('Reloaded'));
   });
+  for (const [keys, run] of Object.entries(foldCommands)) {
+    Vim.defineAction(`tbFold${keys}`, () => void run(view));
+    Vim.mapCommand(keys, 'action', `tbFold${keys}`, {}, { context: 'normal' });
+  }
+  Vim.mapCommand('<C-^>', 'action', 'tbAlternate', {}, { context: 'normal' });
+  Vim.mapCommand('<C-6>', 'action', 'tbAlternate', {}, { context: 'normal' });
   Vim.mapCommand('<CR>', 'action', 'tbGoToTab', {}, { context: 'normal' });
   Vim.mapCommand('q', 'action', 'tbClose', {}, { context: 'normal' });
   Vim.mapCommand('g?', 'action', 'tbHelp', {}, { context: 'normal' });
@@ -763,7 +957,7 @@ function setupCompletion() {
         e.preventDefault();
         e.stopPropagation();
         if (!state || state.input !== input) {
-          const r = complete(input.value, themes);
+          const r = complete(input.value, themes, bookmarks.tree ? folderPaths(bookmarks.tree) : []);
           if (r.items.length === 0) return hide();
           if (r.items.length === 1) {
             input.value = r.head + r.items[0]!.value;
@@ -829,8 +1023,35 @@ async function main() {
   onSettingsChanged((next) => {
     settings = next;
     applyLook(next);
-    if (view) view.dispatch({ effects: setContext.of(context()) });
+    if (view && active === 'tabs') view.dispatch({ effects: setContext.of(context()) });
+    else if (view) bookmarks.refreshContext();
   });
+  bookmarks = new BookmarkBuffer(
+    {
+      view: () => view,
+      active: () => active === 'bookmarks',
+      makeState: (text, own) =>
+        makeState(text, 0, [
+          EditorView.contentAttributes.of({ 'aria-label': 'Bookmarks buffer' }),
+          placeholder('No bookmarks. Type a URL on an indented line and :w to add one'),
+          own,
+        ]),
+      showMessage,
+      confirm: confirmSections,
+      rewrite,
+      updateBar,
+      jumpToLine,
+      titleWidth,
+      tabs: (id) => {
+        const t = base.tabs.find((tab) => tab.id === id);
+        return t && { title: t.title, url: t.url };
+      },
+      initialView: () => settings.bookmarkView,
+      saveView: (v) => void saveSettings({ bookmarkView: v }),
+      openUrl: (url) => void openBookmark(url),
+    },
+    refused,
+  );
   const self = await chrome.tabs.getCurrent();
   windowId = Number(params.get('window')) || self?.windowId || (await chrome.windows.getCurrent()).id!;
   selfTabId = self?.windowId === windowId ? self.id : undefined;
@@ -853,12 +1074,12 @@ async function main() {
   if (isPopup) {
     window.addEventListener('blur', () => {
       setTimeout(() => {
-        if (!document.hasFocus() && !isModified() && confirmEl.hidden) window.close();
+        if (!document.hasFocus() && !anyModified() && confirmEl.hidden) window.close();
       }, 100);
     });
   }
   window.addEventListener('beforeunload', (e) => {
-    if (isModified() && !closing) e.preventDefault();
+    if (anyModified() && !closing) e.preventDefault();
   });
   window.addEventListener('focus', () => view.focus());
 

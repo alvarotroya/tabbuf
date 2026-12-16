@@ -59,6 +59,8 @@ export function groupLabel(name: string): string {
 export type RenderedFields = Pick<Rendered, 'titles' | 'urls'> & {
   /** The buffer shows only URLs: a line without a URL field is the tab's URL. */
   urlView?: boolean;
+  /** URL of a bookmark whose line was put into the tab buffer without its URL. */
+  bookmarkUrl?: (id: string) => string | undefined;
 };
 
 /**
@@ -141,7 +143,7 @@ export function plan(
         if (to) navigate.push({ tabId: pl.id, url: to });
       }
     } else {
-      const typed = pl.url ?? pl.text;
+      const typed = pl.url ?? (pl.bookmarkId !== undefined && !normalizeUrl(pl.text) ? (rendered.bookmarkUrl?.(pl.bookmarkId) ?? pl.text) : pl.text);
       const url = normalizeUrl(typed);
       if (!url) {
         errors.push({ line: pl.line, message: typed ? `"${typed}" is not a URL` : 'A new tab line needs a URL' });

@@ -221,9 +221,9 @@ export interface Fields {
  * The view the buffer is in, read from its unedited tab lines, so it follows undo. Lines
  * whose title and URL are the same say nothing; `fallback` is used when no line decides.
  */
-export function detectView(lines: string[], f: Fields, fallback: View): View {
+export function detectView(lines: string[], f: Fields, fallback: View, pattern: RegExp = TAB_ID_LINE): View {
   for (const raw of lines) {
-    const m = TAB_ID_LINE.exec(raw);
+    const m = pattern.exec(raw);
     if (!m) continue;
     const id = Number(m[2]);
     const title = f.titles.get(id);
@@ -253,9 +253,9 @@ export function lineFields(text: string, id: number, f: Fields, view: View): { t
  * Rewrite existing tab lines from one view to another. A field that was edited stays on the
  * line even when the new view hides it, so no edit is lost.
  */
-export function switchView(lines: string[], f: Fields, from: View, to: View): string[] {
+export function switchView(lines: string[], f: Fields, from: View, to: View, pattern: RegExp = TAB_ID_LINE): string[] {
   return lines.map((raw) => {
-    const m = TAB_ID_LINE.exec(raw);
+    const m = pattern.exec(raw);
     if (!m) return raw;
     const id = Number(m[2]);
     const { title, url } = lineFields(m[3]!, id, f, from);

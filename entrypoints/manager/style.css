@@ -545,3 +545,40 @@ html:not([data-theme]) body {
   color: var(--tb-accent);
   font-weight: 700;
 }
+
+/* Bookmark buffer. */
+.tb-folder {
+  font-weight: 700;
+  color: var(--tb-header);
+}
+
+.tb-folder-icon {
+  width: 16px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px 3px 3px 3px;
+  box-sizing: border-box;
+  opacity: 0.8;
+}
+
+.tb-top {
+  color: var(--tb-accent);
+}
+
+.tb-lock {
+  margin-left: 16px;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  color: var(--tb-muted);
+  font-size: 0.72em;
+  font-weight: 400;
+}
+
+/* A closed fold: what is hidden, and za to open it. */
+.tb-fold {
+  margin-left: 12px;
+  color: var(--tb-muted);
+  font-weight: 400;
+  cursor: pointer;
+}

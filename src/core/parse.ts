@@ -18,6 +18,8 @@ export type ParsedLine =
       indented: boolean;
       /** Tab id from the hidden prefix; undefined for a line typed by the user. */
       id?: number;
+      /** A bookmark line put into the tab buffer: opens a new tab. */
+      bookmarkId?: string;
       /** The whole text after the id, trimmed. */
       text: string;
       /** The text before the last tab character, or the whole text when there is none. */
@@ -29,16 +31,25 @@ export type ParsedLine =
 /** Matches the hidden id prefix: `/123 ` for tabs, `/g45 ` for groups. */
 export const ID_PREFIX = /^(\s*)\/(g?)(\d+) /;
 
-const LINE = /^(\s*)(?:\/(g?)(\d+) )?(.*)$/;
+const LINE = /^(\s*)(?:\/(g?)(\d+) |\/b(\d+) )?(.*)$/;
 
 export function parseLine(raw: string, line: number): ParsedLine | LineError {
   const m = LINE.exec(raw)!;
   const indent = m[1] ?? '';
   const isGroupId = m[2] === 'g';
   const id = m[3] === undefined ? undefined : Number(m[3]);
-  const text = (m[4] ?? '').trim();
+  const bookmarkId = m[4];
+  const text = (m[5] ?? '').trim();
 
-  if (id === undefined && text === '') return { kind: 'blank', line };
+  if (id === undefined && bookmarkId === undefined && text === '') return { kind: 'blank', line };
+
+  if (bookmarkId !== undefined) {
+    // A bookmark folder put here becomes a new tab group, its bookmarks the group's tabs.
+    if (!text.includes(URL_SEP) && text.endsWith('/') && normalizeUrl(text) === undefined) {
+      return { kind: 'header', line, name: text.slice(0, -1).trim() };
+    }
+    return { kind: 'tab', line, indented: indent.length > 0, bookmarkId, text, ...splitUrl(m[5] ?? '') };
+  }
 
   // The hidden prefix decides: a tab whose title starts with ## is still a tab.
   if (isGroupId || (id === undefined && text.startsWith('##'))) {
@@ -46,7 +57,7 @@ export function parseLine(raw: string, line: number): ParsedLine | LineError {
     return parseHeader(text.slice(2).trim(), line, id);
   }
 
-  return { kind: 'tab', line, indented: indent.length > 0, id, text, ...splitUrl(m[4] ?? '') };
+  return { kind: 'tab', line, indented: indent.length > 0, id, text, ...splitUrl(m[5] ?? '') };
 }
 
 /** Split a tab line's text into title and URL at the last tab character. */

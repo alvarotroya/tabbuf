@@ -17,6 +17,7 @@ tabbuf shows the tabs of your window as lines of text in a Vim editor.
 - Indent lines under a header to group them; edit the header to rename or recolour the group.
 - Type a URL on a new line to open a tab; copy a line to duplicate one.
 - Edit a tab's URL to load a new page in it; press gd to show or hide URLs.
+- Edit your bookmarks the same way with :e bookmarks: rename, move between folders, delete and sort them, and copy lines between tabs and bookmarks.
 
 Sort tabs with :sort, group them by site with :groupby domain, spot and remove duplicates with :dedup, and strip tracking parameters with :cleanurls.
 
@@ -37,13 +38,14 @@ Workflow & Planning (or Tools)
 | `tabs` | Read tab titles and addresses to show them in the editor; close, move, open and duplicate tabs, and load an address the user typed into a tab, when the user confirms. |
 | `tabGroups` | Show, create, rename, recolour and collapse tab groups. |
 | `favicon` | Show each tab's icon next to its title. |
-| `storage` | Save the user's settings (tab or popup, theme, custom CSS) and remember the popup window so the shortcut focuses it instead of opening a second one. |
+| `storage` | Save the user's settings (tab or popup, theme, custom CSS) and remember the popup window so the shortcut focuses it instead of opening a second one. Keep a copy of bookmarks the user deleted, so they can be restored. |
+| `bookmarks` (optional) | Show the user's bookmarks and folders in the editor; create, rename, move and delete them, and change their addresses, when the user confirms. Requested only when the user opens the bookmark editor. |
 
 No host permissions, no content scripts, no remote code.
 
 ## Single purpose
 
-Managing the tabs and tab groups of a browser window with a keyboard-driven text editor.
+Managing the tabs, tab groups and bookmarks of the browser with a keyboard-driven text editor.
 
 ## Assets still needed
 
