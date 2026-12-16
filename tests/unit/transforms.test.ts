@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dedupLines, domainOf, groupByDomain, sortLines, type TabInfo } from '../../src/core/transforms';
+import { cleanUrl, cleanUrls, dedupLines, domainOf, groupByDomain, sortLines, toggleUrls, urlsShown, type TabInfo } from '../../src/core/transforms';
 
 const tabs: Record<number, TabInfo> = {
   1: { url: 'https://mail.example.com/', pinned: true, active: false },
@@ -80,5 +80,38 @@ describe('dedupLines', () => {
   it('prefers the active tab', () => {
     const local = (id: number) => (id === 7 ? { ...tabs[7]!, active: true } : tabs[id]);
     expect(dedupLines(['/6 Docs', '/7 Docs'], 0, 1, local).lines).toEqual(['/7 Docs']);
+  });
+});
+
+describe('URL toggle', () => {
+  const urls = new Map([
+    [2, 'https://github.com/b'],
+    [3, 'https://www.github.com/a'],
+  ]);
+  const shown = ['/2 Beta\thttps://github.com/b', '## G (blue)', '    /3 alpha\thttps://edited.com/', 'new.com'];
+
+  it('hides unedited URLs and keeps edited ones', () => {
+    const hidden = toggleUrls(shown, urls, false);
+    expect(hidden).toEqual(['/2 Beta', '## G (blue)', '    /3 alpha\thttps://edited.com/', 'new.com']);
+    expect(urlsShown(hidden, urls)).toBe(false);
+    expect(urlsShown(shown, urls)).toBe(true);
+  });
+
+  it('shows URLs again without duplicating edited ones', () => {
+    expect(toggleUrls(toggleUrls(shown, urls, false), urls, true)).toEqual(shown.map((l, i) => (i === 0 ? l : l)));
+  });
+});
+
+describe('cleanUrls', () => {
+  it('removes tracking parameters only', () => {
+    expect(cleanUrl('https://a.com/x?utm_source=x&id=3&fbclid=y')).toBe('https://a.com/x?id=3');
+    expect(cleanUrl('https://a.com/x?id=3')).toBeUndefined();
+  });
+
+  it('writes the cleaned URL on the line, also when URLs are hidden', () => {
+    const t: Record<number, TabInfo> = { 1: { url: 'https://a.com/?utm_medium=m', pinned: false, active: false } };
+    const r = cleanUrls(['/1 A', '/1 A\thttps://a.com/?gclid=1', 'b.com/?utm_x=1'], 0, 2, (id) => t[id]);
+    expect(r.lines).toEqual(['/1 A\thttps://a.com/', '/1 A\thttps://a.com/', 'https://b.com/']);
+    expect(r.changed).toBe(3);
   });
 });

@@ -1,9 +1,10 @@
 /**
- * Buffer rewrites behind :sort, :groupby and :dedup. They only change text; as with any
+ * Buffer rewrites behind :sort, :groupby, :dedup, :cleanurls and the URL toggle. They only change text; as with any
  * other edit, nothing happens to the tabs until the buffer is written.
  */
 
-import { INDENT } from './render';
+import { normalizeUrl, splitUrl } from './parse';
+import { INDENT, URL_SEP } from './render';
 
 const TAB_LINE = /^(\s*)(?:\/(\d+) )?(.*)$/;
 const HEADER = /^\s*(?:\/g\d+ )?##/;
@@ -22,6 +23,9 @@ interface Line {
   indent: string;
   id?: number;
   text: string;
+  title: string;
+  /** The URL typed on the line, if it has a URL field. */
+  url?: string;
   header: boolean;
   blank: boolean;
 }
@@ -34,13 +38,15 @@ function split(raw: string): Line {
     indent: m[1] ?? '',
     id: m[2] === undefined ? undefined : Number(m[2]),
     text,
+    ...splitUrl(m[3] ?? ''),
     header: HEADER.test(raw),
     blank: m[2] === undefined && text === '',
   };
 }
 
-/** The URL a line stands for: its tab's URL, or the text of a new line. */
+/** The URL a line stands for: the URL on the line, else its tab's URL, else the text of a new line. */
 function urlOf(line: Line, lookup: Lookup): string {
+  if (line.url) return line.url;
   return line.id !== undefined ? (lookup(line.id)?.url ?? '') : line.text;
 }
 
@@ -72,9 +78,9 @@ export function sortLines(
 ): string[] {
   const out = [...lines];
   const keyOf = (l: Line): string => {
-    if (options.key === 'title') return l.text;
+    if (options.key === 'title') return l.title;
     const url = urlOf(l, lookup);
-    return options.key === 'url' ? url.replace(/^https?:\/\/(www\.)?/, '') : `${domainOf(url) ?? '~'} ${l.text}`;
+    return options.key === 'url' ? url.replace(/^https?:\/\/(www\.)?/, '') : `${domainOf(url) ?? '~'} ${l.title}`;
   };
 
   let run: number[] = [];
@@ -185,9 +191,9 @@ export function dedupLines(
   for (let i = from; i <= to && i < lines.length; i++) {
     const l = split(lines[i]!);
     if (l.id === undefined) continue;
-    const tab = lookup(l.id);
-    if (!tab?.url) continue;
-    const key = duplicateKey(tab.url);
+    const url = urlOf(l, lookup);
+    if (!url) continue;
+    const key = duplicateKey(url);
     groups.set(key, [...(groups.get(key) ?? []), i]);
   }
   const drop = new Set<number>();
@@ -201,4 +207,68 @@ export function dedupLines(
     members.forEach((i) => i !== keep && drop.add(i));
   }
   return { lines: lines.filter((_, i) => !drop.has(i)), removed: drop.size };
+}
+
+const TAB_ID_LINE = /^(\s*\/(\d+) )(.*)$/;
+
+/** Whether the buffer shows URLs: some existing tab line still has its URL, unedited. */
+export function urlsShown(lines: string[], urls: Map<number, string>): boolean {
+  return lines.some((raw) => {
+    const m = TAB_ID_LINE.exec(raw);
+    return m !== null && splitUrl(m[3]!).url === urls.get(Number(m[2]));
+  });
+}
+
+/**
+ * Show or hide the URLs of existing tabs. Hiding removes a URL only where it is unedited,
+ * so edits survive; showing adds the rendered URL to lines without one.
+ */
+export function toggleUrls(lines: string[], urls: Map<number, string>, show: boolean): string[] {
+  return lines.map((raw) => {
+    const m = TAB_ID_LINE.exec(raw);
+    if (!m) return raw;
+    const url = urls.get(Number(m[2]));
+    const text = m[3]!;
+    const at = text.lastIndexOf(URL_SEP);
+    if (show) return at === -1 && url !== undefined ? m[1] + text.trimEnd() + URL_SEP + url : raw;
+    if (at !== -1 && text.slice(at + 1).trim() === url) return m[1] + text.slice(0, at).trimEnd();
+    return raw;
+  });
+}
+
+const TRACKING = /^(utm_\w+|fbclid|gclid|dclid|gbraid|wbraid|msclkid|mc_cid|mc_eid|igshid|yclid|_hsenc|_hsmi|mkt_tok|ref_src)$/i;
+
+/** A URL without tracking parameters, or undefined when there were none. */
+export function cleanUrl(url: string): string | undefined {
+  let u: URL;
+  try {
+    u = new URL(normalizeUrl(url) ?? url);
+  } catch {
+    return undefined;
+  }
+  const names = [...u.searchParams.keys()].filter((k) => TRACKING.test(k));
+  if (names.length === 0) return undefined;
+  for (const k of names) u.searchParams.delete(k);
+  return u.href;
+}
+
+/**
+ * Remove tracking parameters from the URLs in `[from, to]`. A changed line gets its new URL
+ * as text, even when URLs are hidden, so the edit is visible before writing.
+ */
+export function cleanUrls(lines: string[], from: number, to: number, lookup: Lookup): { lines: string[]; changed: number } {
+  let changed = 0;
+  const out = lines.map((raw, i) => {
+    if (i < from || i > to) return raw;
+    const l = split(raw);
+    if (l.header || l.blank) return raw;
+    const url = urlOf(l, lookup);
+    const clean = cleanUrl(url);
+    if (!clean) return raw;
+    changed++;
+    const prefix = l.id !== undefined ? `${l.indent}/${l.id} ` : l.indent;
+    if (l.id === undefined && l.url === undefined) return prefix + clean;
+    return prefix + l.title + URL_SEP + clean;
+  });
+  return { lines: out, changed };
 }

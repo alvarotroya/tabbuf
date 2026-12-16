@@ -1,10 +1,13 @@
-import { THEMES, applyLook, loadSettings, onSettingsChanged, saveSettings, type OpenIn, type ThemeId } from '../../src/settings';
+import { applyLook, loadSettings, onSettingsChanged, saveSettings, type ConfirmMode, type Density, type OpenIn, type ThemeId } from '../../src/settings';
+import { SYSTEM_THEME, THEMES, themeById } from '../../src/themes';
 
 const VARIABLES: [string, string][] = [
   ['--tb-font', 'Font family'],
   ['--tb-font-size', 'Font size'],
   ['--tb-line-height', 'Line height of buffer lines (multiple of the font size)'],
-  ['--tb-max-width', 'Width of the centred editor column'],
+  ['--tb-min-width', 'Narrowest editor column'],
+  ['--tb-max-width', 'Widest editor column; longer lines scroll sideways'],
+  ['--tb-title-width', 'Widest title before the URL column, in characters (a number)'],
   ['--tb-radius', 'Corner radius of dialogs'],
   ['--tb-bg', 'Background'],
   ['--tb-surface', 'Dialog background'],
@@ -33,26 +36,45 @@ function say(text: string) {
   setTimeout(() => (status.textContent === text ? (status.textContent = '') : undefined), 2000);
 }
 
+function themeOption(id: string, label: string, current: ThemeId): HTMLLabelElement {
+  const option = document.createElement('label');
+  option.className = 'theme';
+  const input = document.createElement('input');
+  input.type = 'radio';
+  input.name = 'theme';
+  input.value = id;
+  input.checked = id === current;
+  input.addEventListener('change', () => void saveSettings({ theme: id }).then(() => say(`Theme: ${label}`)));
+  const swatch = document.createElement('span');
+  swatch.className = 'swatch';
+  const palettes = id === SYSTEM_THEME.id ? [themeById('light')!, themeById('dark')!] : [themeById(id)!];
+  for (const t of palettes) {
+    const p = t.palette;
+    for (const color of id === SYSTEM_THEME.id ? [p.bg, p.accent] : [p.bg, p.fg, p.accent, p.header]) {
+      const i = document.createElement('i');
+      i.style.background = color;
+      swatch.append(i);
+    }
+  }
+  const name = document.createElement('span');
+  name.textContent = label;
+  option.append(input, swatch, name);
+  return option;
+}
+
 function renderThemes(current: ThemeId) {
+  const section = (title: string, options: HTMLLabelElement[]) => {
+    const h = document.createElement('h3');
+    h.textContent = title;
+    const grid = document.createElement('div');
+    grid.className = 'theme-grid';
+    grid.append(...options);
+    return [h, grid];
+  };
   themes.replaceChildren(
-    ...THEMES.map((t) => {
-      const label = document.createElement('label');
-      label.className = 'theme';
-      label.dataset.preview = t.id;
-      const input = document.createElement('input');
-      input.type = 'radio';
-      input.name = 'theme';
-      input.value = t.id;
-      input.checked = t.id === current;
-      input.addEventListener('change', () => void saveSettings({ theme: t.id }).then(() => say(`Theme: ${t.label}`)));
-      const swatch = document.createElement('span');
-      swatch.className = 'swatch';
-      swatch.innerHTML = '<i></i><i></i><i></i><i></i>';
-      const name = document.createElement('span');
-      name.textContent = t.label;
-      label.append(input, swatch, name);
-      return label;
-    }),
+    ...section('Automatic', [themeOption(SYSTEM_THEME.id, SYSTEM_THEME.label, current)]),
+    ...section('Dark', THEMES.filter((t) => t.kind === 'dark').map((t) => themeOption(t.id, t.label, current))),
+    ...section('Light', THEMES.filter((t) => t.kind === 'light').map((t) => themeOption(t.id, t.label, current))),
   );
 }
 
@@ -65,7 +87,28 @@ async function main() {
     input.checked = input.value === settings.openIn;
     input.addEventListener('change', () => void saveSettings({ openIn: input.value as OpenIn }).then(() => say('Saved')));
   }
-  document.getElementById('save')!.addEventListener('click', () => void saveSettings({ customCss: css.value }).then(() => say('Saved')));
+  for (const input of document.querySelectorAll<HTMLInputElement>('input[name="density"]')) {
+    input.checked = input.value === settings.density;
+    input.addEventListener('change', () => void saveSettings({ density: input.value as Density }).then(() => say('Saved')));
+  }
+  for (const input of document.querySelectorAll<HTMLInputElement>('input[name="confirm"]')) {
+    input.checked = input.value === settings.confirm;
+    input.addEventListener('change', () => void saveSettings({ confirm: input.value as ConfirmMode }).then(() => say('Saved')));
+  }
+  for (const [name, key] of [['urlsTab', 'tab'], ['urlsPopup', 'popup']] as const) {
+    const input = document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+    input.checked = settings.showUrls[key];
+    input.addEventListener('change', async () => {
+      const current = await loadSettings();
+      await saveSettings({ showUrls: { ...current.showUrls, [key]: input.checked } });
+      say('Saved');
+    });
+  }
+  let timer: number | undefined;
+  css.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(() => void saveSettings({ customCss: css.value }).then(() => say('Saved')), 400);
+  });
   document.getElementById('reset')!.addEventListener('click', () => {
     css.value = '';
     void saveSettings({ customCss: '' }).then(() => say('Cleared'));

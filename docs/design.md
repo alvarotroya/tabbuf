@@ -33,20 +33,22 @@ Chrome's global shortcuts take priority over page keys, and Vimium does not run 
 
 ## Settings and themes
 
-Stored in `chrome.storage.local`: open in tab or popup, theme, custom CSS. All colours and sizes are CSS variables (`--tb-*`, defined in `src/styles/themes.css`); themes set them per `data-theme` on the root element, and the custom CSS is a `<style>` element applied after the theme. Open editors update live when settings change.
+Stored in `chrome.storage.local`: open in tab or popup, theme, custom CSS, line spacing (comfortable or compact), whether URLs show (separately for tab and popup; `gd` changes it), whether simple writes skip the confirmation, and whether the first-run help was shown. All colours and sizes are CSS variables (`--tb-*`, defined in `src/styles/themes.css`); themes set them per `data-theme` on the root element, and the custom CSS is a `<style>` element applied after the theme. Open editors update live when settings change.
 
 ## Buffer format
 
 ```
-GitHub - foo/bar                       github.com/foo/bar
+GitHub - foo/bar          https://github.com/foo/bar
 ## Research (blue)
-    oil.nvim README                    github.com/stevearc/oil.nvim
-    Vimium wiki                        github.com/philc/vimium/wiki
-Amazon cart                            amazon.com/cart
+    oil.nvim README       https://github.com/stevearc/oil.nvim
+    Vimium wiki           https://github.com/philc/vimium/wiki
+Amazon cart               https://amazon.com/cart
 ```
 
-- One line per tab, in tab-strip order. The title is text; the URL (shown dimmed on the right) and favicon are decorations and cannot be edited.
-- Each existing tab or group line starts with a hidden ID (`/123 ` for tab 123, `/g45 ` for group 45), concealed like in oil. The cursor never lands inside it.
+- One line per tab, in tab-strip order: title, a tab character, URL. The tab character is drawn as padding so URLs line up in a column; duplicate badges sit in that padding. Favicons are decorations.
+- `gd` (or `:set urls` / `:set nourls`) shows or hides URLs as one undoable rewrite of the text. Hidden URLs are not in the text at all, so search and substitution only see what is on screen. Hiding keeps URLs that were edited; their lines are marked `~`.
+- The editor is as wide as its longest line, between `--tb-min-width` and `--tb-max-width`, and centred. Titles pad to a common column, up to `--tb-title-width` characters; longer lines scroll sideways.
+- Each existing tab or group line starts with a hidden ID (`/123 ` for tab 123, `/g45 ` for group 45), concealed like in oil. The cursor never lands inside it; `b` at the start of a title continues to the previous line. Edits that cut into an ID, or type text in front of it, are refused, because a changed ID would point the line at another tab. Edits that take the whole line (`dd`, `cc`) are fine.
 - A group is a header line `## Name (color)` followed by indented tab lines. An indented line belongs to the nearest header above it; an unindented line is ungrouped. Use `>>` and `<<` to move tabs in and out of a group.
 - Chrome groups are contiguous. If an unindented line sits between tabs of the same group, the group's tabs are gathered at the position of its first tab, so the unindented tab ends up before or after the group.
 - New lines are marked `+ new tab` or `new group` until written.
@@ -67,12 +69,16 @@ Amazon cart                            amazon.com/cart
 | Add a new `## Name (color)` header with indented tabs under it | Create a group |
 | Delete a header line | Its tabs join the group directly above, or it is an error if there is none |
 | Delete a header and all its tabs | Close those tabs |
-| A new line with a URL or domain | Open a tab there |
+| Edit the URL after a tab's title | Load the new URL in that tab |
+| Replace a tab line's text with a URL | Load that URL in the tab |
+| A new line with a URL or domain, or `title<Tab>url` | Open a tab there |
 | Paste a copied tab line, keeping the original | Duplicate the tab |
+
+How a tab line is read: it is first compared with how it was rendered, and an unchanged line needs no checks (so a tab with an odd URL, such as `data:`, never blocks a write). Otherwise it is split at its last tab character. A line with an ID and no URL field keeps its URL, unless its whole text is now a URL. A pasted copy of a line duplicates the tab, or opens its URL if that was edited. A changed title is ignored: the line shows a note, the dialog lists it under "Ignored", and the title is restored after writing (also when nothing else changed).
 
 These are rejected with an error shown on the line, and nothing is applied:
 
-- editing a tab's title;
+- an edited URL that is not a valid URL, or an emptied one;
 - an indented line with no header above it;
 - a new header with no tabs under it;
 - an unknown colour;
@@ -83,7 +89,11 @@ Valid colours are Chrome's: grey, blue, red, yellow, green, pink, purple, cyan, 
 
 ## Confirmation
 
-After `:w`, a dialog lists the actions grouped by type (close, open, duplicate, move, group changes). `y` or `Enter` applies them; `n`, `q` or `Esc` returns to the buffer unchanged. After applying, the buffer is re-read from the browser and any action that failed is reported.
+After `:w`, a dialog lists the actions grouped by type (close, open, load a new URL with the tab's current and new URL, duplicate, move, group changes, ignored title edits), with a warning when tabs load new pages. `y`, `Enter` or the Apply button applies them; `n`, `q`, `Esc` or Cancel returns to the buffer unchanged. Held keys are ignored, so the Enter that ran `:w` cannot confirm too. `j`/`k`, `Ctrl-D`/`Ctrl-U` scroll long lists.
+
+With "confirm: only when tabs close, open or load" set, writes that only move tabs or change groups apply without the dialog.
+
+After a failed `:w` the cursor moves to the first error; error lines have a red edge and an `E:` note. After applying, the buffer is re-read from the browser and any action that failed is reported.
 
 ## Keys
 
@@ -99,7 +109,9 @@ All of Vim's editing keys work through the CodeMirror Vim mode (counts, text obj
 | `:q!` | Close and discard changes |
 | `Ctrl-L` | Reload the buffer from the browser (refused with unsaved changes) |
 | `:e!` | Discard changes and reload |
-| `g?` | Help |
+| `g?`, `:h` | Help (also shown on first use) |
+| `gd` | Show or hide URLs |
+| `:set nu`, `:set rnu` | Line numbers, relative line numbers |
 
 ## Commands that rewrite the buffer
 
@@ -109,7 +121,11 @@ These change only the text; the usual `:w` applies them. Each is one undo step.
 - `:groupby domain`: ungrouped, unpinned tabs on http(s) pages are grouped by host (without `www.`). A domain needs two tabs, or a group of that name already in the buffer, which then gets the tabs. A new group is placed at its first tab; Chrome picks its colour.
 - `:dedup`: of tab lines whose URL (without fragment) repeats, keeps the pinned one, else the active one, else the first. With a range, only duplicates within it.
 
+- `:cleanurls`: removes tracking parameters (`utm_*`, `fbclid`, `gclid`, …) from URLs, writing the cleaned URL on the line even when URLs are hidden.
+
 Tabs whose URL appears on more than one line are marked `dup ×N`; the mark updates as you edit.
+
+Search and `:s` use JavaScript regular expressions (the Vim library's default). An invalid pattern shows an error and leaves the buffer as it was.
 
 ## Changes made outside the buffer
 
@@ -119,9 +135,10 @@ The extension watches tab events. When the buffer has no unsaved changes, it is 
 
 1. Open and duplicate tabs.
 2. Close tabs (after opening, so the window never runs out of tabs; still-present ones only).
-3. Ungroup, move and group in rounds until the window matches. Tabs are placed relative to each other, so tabs outside the plan keep their place.
-4. Update group names, colours and collapsed state, only where they differ from the rendered state.
-5. Re-activate the previously active tab; close the manager's own tab last if its line was deleted.
+3. Load new URLs in tabs whose URL was edited.
+4. Ungroup, move and group in rounds until the window matches. Tabs are placed relative to each other, so tabs outside the plan keep their place.
+5. Update group names, colours and collapsed state, only where they differ from the rendered state.
+6. Re-activate the previously active tab; close the manager's own tab last if its line was deleted.
 
 If every line is deleted, the dialog warns that the window closes.
 

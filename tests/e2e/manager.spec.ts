@@ -30,7 +30,7 @@ test('renders tabs and groups, without the editor itself', async ({ sw, openTab,
     expect.stringMatching(/^\s*Beta/),
     expect.stringMatching(/^\s*Gamma/),
   ]);
-  await expect(page.locator('#summary')).toHaveText('4 tabs, 1 group');
+  await expect(page.locator('.tb-status')).toContainText('4 tabs · 1 group');
 });
 
 test('dd closes a tab after confirmation', async ({ sw, openTab, openManager }) => {
@@ -38,14 +38,14 @@ test('dd closes a tab after confirmation', async ({ sw, openTab, openManager }) 
   const page = await openManager();
   await goTo(page, 'Beta');
   await keys(page, 'dd');
-  await expect(page.locator('#flags')).toContainText('modified');
+  await expect(page.locator('.tb-name')).toHaveText('tabbuf [+]');
   await keys(page, ':w<CR>');
   await expect(page.locator('#confirm-body')).toContainText('Close (1)');
   await expect(page.locator('#confirm-body')).toContainText('Beta');
   await page.keyboard.press('y');
-  await expect(page.locator('#message')).toContainText('Applied 1 change');
+  await expect(page.locator('#message')).toContainText('Applied: closed 1');
   expect(await layout(sw)).toEqual(['Alpha', 'Gamma']);
-  await expect(page.locator('#flags')).not.toContainText('modified');
+  await expect(page.locator('.tb-name')).toHaveText('tabbuf');
 });
 
 test('cancelling the confirmation changes nothing', async ({ sw, openTab, openManager }) => {
@@ -57,7 +57,7 @@ test('cancelling the confirmation changes nothing', async ({ sw, openTab, openMa
   await expect(page.locator('#message')).toHaveText('Cancelled');
   expect(await layout(sw)).toEqual(['Alpha', 'Beta']);
   await keys(page, 'u');
-  await expect(page.locator('#flags')).not.toContainText('modified');
+  await expect(page.locator('.tb-name')).toHaveText('tabbuf');
 });
 
 test('dd p reorders tabs', async ({ sw, openTab, openManager }) => {
@@ -116,15 +116,19 @@ test('a URL line opens a tab and a pasted line duplicates one', async ({ sw, ope
   await expect.poll(() => layout(sw)).toEqual(['Alpha', 'Alpha', 'Delta']);
 });
 
-test('edited tab titles are rejected without changing anything', async ({ sw, openTab, openManager }) => {
+test('edited tab titles are ignored, listed and restored', async ({ sw, openTab, openManager }) => {
   await setup(openTab, ['Alpha', 'Beta']);
   const page = await openManager();
   await goTo(page, 'Alpha');
-  await keys(page, 'AXX<Esc>jdd:w<CR>');
-  await expect(page.locator('#message')).toContainText('Tab titles cannot be changed');
-  await expect(page.locator('.tb-error')).toHaveCount(1);
-  await expect(page.locator('#confirm')).toBeHidden();
-  expect(await layout(sw)).toEqual(['Alpha', 'Beta']);
+  await keys(page, 'eaXX<Esc>');
+  await expect(page.locator('.tb-warn-note')).toHaveText('title edits are ignored');
+  await keys(page, 'jdd:w<CR>');
+  await expect(page.locator('#confirm-body')).toContainText('Ignored');
+  await expect(page.locator('#confirm-body')).toContainText('AlphaXX');
+  await page.keyboard.press('y');
+  await expect(page.locator('#message')).toContainText('Ignored 1 title edit');
+  expect(await layout(sw)).toEqual(['Alpha']);
+  expect((await bufferText(page)).join()).not.toContain('AlphaXX');
 });
 
 test('the cursor never enters the hidden id', async ({ openTab, openManager }) => {
@@ -161,7 +165,7 @@ test('outside changes during an edit are flagged, not applied', async ({ openTab
   await goTo(page, 'Alpha');
   await keys(page, 'dd');
   await openTab('Late');
-  await expect(page.locator('#flags')).toContainText('window changed');
+  await expect(page.locator('.tb-status')).toContainText('window changed');
   expect((await bufferText(page)).join()).not.toContain('Late');
 });
 
@@ -193,7 +197,7 @@ test('pinned tabs are marked and must stay on top', async ({ sw, openTab, openMa
   await expect(page.locator('#message')).toContainText('Pinned tabs must stay above unpinned tabs');
   // dd and p are separate undo steps.
   await keys(page, 'uu');
-  await expect(page.locator('#flags')).not.toContainText('modified');
+  await expect(page.locator('.tb-name')).toHaveText('tabbuf');
   await keys(page, 'gg/Alpha<CR>dd:w<CR>y');
   await expect(page.locator('#message')).toContainText('Applied');
   expect(await layout(sw)).toEqual(['Beta']);

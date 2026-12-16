@@ -6,10 +6,14 @@ const lines = (page: Page) =>
   page.locator('.cm-line').evaluateAll((els) =>
     els.map((el) => {
       const copy = el.cloneNode(true) as HTMLElement;
-      copy.querySelectorAll('.tb-url, .tb-dup, .tb-plus, .tb-icon, .tb-dot, .tb-error-note').forEach((w) => w.remove());
+      copy.querySelectorAll('.tb-url, .tb-url-text, .tb-sep, .tb-dup, .tb-plus, .tb-icon, .tb-dot, .tb-error-note, .tb-warn-note, .tb-sign').forEach((w) => w.remove());
       return (copy.textContent ?? '').trim();
     }),
   );
+
+async function storedSettings(sw: Worker): Promise<Record<string, any>> {
+  return sw.evaluate(async () => (await chrome.storage.local.get('settings')).settings as Record<string, any>);
+}
 
 async function activate(sw: Worker, title: string) {
   await sw.evaluate((t) => chrome.tabs.query({ title: t }).then(([tab]) => chrome.tabs.update(tab!.id!, { active: true })), title);
@@ -135,6 +139,20 @@ test.describe('look', () => {
       .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--tb-line-height').trim()))
       .toBe('3');
     expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(46, 52, 64)');
+    // A plain :root rule in custom CSS beats the theme.
+    await setSettings(sw, { customCss: ':root { --tb-bg: rgb(1, 2, 3); }' });
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(1, 2, 3)');
+  });
+
+  test(':colorscheme switches and lists themes', async ({ sw, openManager }) => {
+    const page = await openManager();
+    await keys(page, ':colo tokyonight<CR>');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'tokyonight');
+    expect((await storedSettings(sw)).theme).toBe('tokyonight');
+    await keys(page, ':colo nope<CR>');
+    await expect(page.locator('#message')).toContainText('E185');
+    await keys(page, ':colo<CR>');
+    await expect(page.locator('#message')).toContainText('tokyonight. Available: system, light, dark');
   });
 
   test('the options page saves theme, mode and CSS', async ({ context, sw, extensionId }) => {
@@ -142,15 +160,25 @@ test.describe('look', () => {
     await page.goto(`chrome-extension://${extensionId}/options.html`);
     await page.getByText('Gruvbox dark').click();
     await page.getByLabel('A floating popup window').check();
+    await page.getByLabel('Compact').check();
+    await page.getByLabel(/Only when tabs close/).check();
+    await page.getByLabel('Show URLs in the editor tab').uncheck();
     await page.locator('#css').fill(':root { --tb-max-width: 700px; }');
-    await page.getByRole('button', { name: 'Save CSS' }).click();
-    await expect(page.locator('#status')).toHaveText('Saved');
+    await expect
+      .poll(async () => (await storedSettings(sw)).customCss)
+      .toBe(':root { --tb-max-width: 700px; }');
     const stored = await sw.evaluate(async () => (await chrome.storage.local.get('settings')).settings);
-    expect(stored).toMatchObject({ theme: 'gruvbox', openIn: 'popup', customCss: ':root { --tb-max-width: 700px; }' });
+    expect(stored).toMatchObject({
+      theme: 'gruvbox',
+      openIn: 'popup',
+      density: 'compact',
+      confirm: 'simple',
+      showUrls: { tab: false, popup: false },
+    });
   });
 });
 
-for (const theme of ['light', 'dark', 'nord', 'gruvbox', 'catppuccin', 'solarized-light']) {
+for (const theme of ['light', 'tokyonight', 'catppuccin', 'kanagawa', 'rose-pine-dawn', 'gruvbox']) {
   test(`screenshot ${theme}`, async ({ context, sw, openTab }) => {
     await setSettings(sw, { theme });
     for (const t of ['Inbox (3) - Mail', 'foo/bar: Pull request #42', 'oil.nvim README', 'Vimium wiki', 'Release notes', 'oil.nvim README']) {
@@ -162,8 +190,167 @@ for (const theme of ['light', 'dark', 'nord', 'gruvbox', 'catppuccin', 'solarize
       await chrome.tabs.update(t!.id!, { pinned: true });
     });
     const page = await openEditorTab(context, sw, 'oil.nvim README');
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await keys(page, 'Gonews.ycombinator.com<Esc>');
-    await page.screenshot({ path: `test-results/screens/tab-${theme}.png` });
+    for (const [width, height] of [[1680, 900], [1280, 800]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(150);
+      if (width === 1680) await keys(page, 'Gonews.ycombinator.com<Esc>gg');
+      await page.screenshot({ path: `test-results/screens/tab-${theme}-${width}.png` });
+    }
   });
 }
+
+test.describe('URLs', () => {
+  const buffer = (page: Page) =>
+    page.locator('.cm-line').evaluateAll((els) =>
+      els.map((el) => {
+        const copy = el.cloneNode(true) as HTMLElement;
+        copy.querySelectorAll('.tb-sep').forEach((w) => w.replaceWith('|'));
+        copy.querySelectorAll('.tb-dup, .tb-icon, .tb-dot, .tb-warn-note, .tb-sign, .tb-plus, .tb-url').forEach((w) => w.remove());
+        return (copy.textContent ?? '').trim();
+      }),
+    );
+
+  test('editing a URL loads it in the same tab', async ({ sw, site, openTab, openManager }) => {
+    await openTab('Alpha');
+    await openTab('Beta');
+    const page = await openManager();
+    expect(await buffer(page)).toContain(`Alpha|${site}/Alpha`);
+    await keys(page, 'gg/Alpha<CR>$ciW' + site + '/Gamma<Esc>');
+    await expect(page.locator('.tb-sign')).toHaveCount(1);
+    await expect(page.locator('.tb-status')).toContainText('~1');
+    await keys(page, ':w<CR>');
+    await expect(page.locator('#confirm-body')).toContainText('Load a new URL (1)');
+    await expect(page.locator('#confirm-body')).toContainText(`${site}/Alpha → ${site}/Gamma`);
+    await page.keyboard.press('y');
+    await expect(page.locator('#message')).toContainText('Applied: loaded 1');
+    await expect.poll(() => layout(sw)).toEqual(['Gamma', 'Beta']);
+  });
+
+  test('gd hides and shows URLs as one undoable edit, keeping edited ones', async ({ sw, site, openTab, openManager }) => {
+    await openTab('Alpha');
+    await openTab('Beta');
+    const page = await openManager();
+    await keys(page, 'gg/Beta<CR>$ciW' + site + '/Delta<Esc>gd');
+    const hidden = await buffer(page);
+    expect(hidden).toContain('Alpha');
+    expect(hidden).toContain(`Beta|${site}/Delta`);
+    await expect(page.locator('#message')).toHaveText('URLs hidden');
+    expect((await storedSettings(sw)).showUrls.tab).toBe(false);
+    await keys(page, 'gd');
+    expect(await buffer(page)).toContain(`Alpha|${site}/Alpha`);
+    await keys(page, 'u');
+    expect(await buffer(page)).toContain('Alpha');
+    await keys(page, ':set urls<CR>');
+    expect(await buffer(page)).toContain(`Alpha|${site}/Alpha`);
+    await keys(page, 'u');
+    expect(await buffer(page)).toContain('Alpha');
+    expect(await buffer(page)).toContain(`Beta|${site}/Delta`);
+  });
+
+  test(':cleanurls removes tracking parameters', async ({ context, sw, site, openManager }) => {
+    const tab = await context.newPage();
+    await tab.goto(`${site}/Alpha?utm_source=x&id=1`);
+    const page = await openManager();
+    await keys(page, ':cleanurls<CR>');
+    await expect(page.locator('#message')).toContainText('Removed tracking parameters from 1 URL');
+    await keys(page, ':w<CR>y');
+    await expect.poll(() => tabs(sw).then((t) => t.map((x) => x.url))).toContain(`${site}/Alpha?id=1`);
+  });
+
+  test('Tab in insert mode types a tab character, so a new line can have a title', async ({ sw, openTab, openManager }) => {
+    await openTab('Alpha');
+    const page = await openManager();
+    await keys(page, 'GoSomething');
+    await page.keyboard.press('Tab');
+    await keys(page, 'example.org<Esc>');
+    expect(await buffer(page)).toContain('Something|example.org');
+    await expect(page.locator('.cm-content')).toBeFocused();
+  });
+});
+
+test.describe('protection', () => {
+  test('edits that change a hidden id are refused', async ({ sw, openTab, openManager }) => {
+    await openTab('Alpha');
+    await openTab('Beta');
+    const page = await openManager();
+    const before = await page.locator('.cm-content').textContent();
+    await keys(page, ':%s/^/X/<CR>');
+    await expect(page.locator('#message')).toContainText('Refused');
+    await keys(page, ':%s/\\d/9/<CR>');
+    expect(await page.locator('.cm-content').textContent()).toBe(before);
+    await expect(page.locator('.tb-name')).toHaveText('tabbuf');
+  });
+
+  test('b moves to the previous line from the start of a title', async ({ openTab, openManager }) => {
+    await openTab('Alpha one');
+    await openTab('Beta');
+    const page = await openManager();
+    await keys(page, 'gg/Beta<CR>0');
+    await expect(page.locator('.tb-status-right')).toContainText('3/3');
+    await keys(page, 'b');
+    await expect(page.locator('.tb-status-right')).toContainText('2/3');
+  });
+
+  test('an invalid substitute pattern leaves the buffer alone', async ({ openTab, openManager }) => {
+    await openTab('Alpha');
+    const page = await openManager();
+    const lines = await page.locator('.cm-line').count();
+    await keys(page, ':%s/?utm_[^\\t]*//<CR>');
+    await page.waitForTimeout(100);
+    expect(await page.locator('.cm-line').count()).toBe(lines);
+    await expect(page.locator('.tb-name')).toHaveText('tabbuf');
+    await expect(page.locator('#message')).toContainText('Invalid regular expression');
+  });
+
+  test('a held Enter does not confirm the dialog', async ({ sw, openTab, openManager }) => {
+    await openTab('Alpha');
+    await openTab('Beta');
+    const page = await openManager();
+    await keys(page, 'gg/Beta<CR>dd:w');
+    await page.keyboard.down('Enter');
+    await page.waitForTimeout(100);
+    await page.locator('#confirm').evaluate(() =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true })),
+    );
+    await page.keyboard.up('Enter');
+    await expect(page.locator('#confirm')).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.locator('#confirm')).toBeHidden();
+    expect(await layout(sw)).toEqual(['Alpha', 'Beta']);
+  });
+
+  test('simple edits skip the dialog when set to, closing never does', async ({ sw, openTab, openManager }) => {
+    await setSettings(sw, { confirm: 'simple' });
+    await openTab('Alpha');
+    await openTab('Beta');
+    const page = await openManager();
+    await keys(page, 'gg/Beta<CR>ddggP:w<CR>');
+    await expect(page.locator('#message')).toContainText('Applied: moved 1');
+    expect(await layout(sw)).toEqual(['Beta', 'Alpha']);
+    await keys(page, 'gg/Alpha<CR>dd:w<CR>');
+    await expect(page.locator('#confirm')).toBeVisible();
+  });
+
+  test('help scrolls with j and closes only on its keys', async ({ openManager }) => {
+    const page = await openManager();
+    await page.setViewportSize({ width: 900, height: 500 });
+    await keys(page, ':h<CR>');
+    await expect(page.locator('#help')).toBeVisible();
+    await page.keyboard.press('x');
+    await expect(page.locator('#help')).toBeVisible();
+    await page.keyboard.press('Control+d');
+    await expect.poll(() => page.locator('#help .dialog').evaluate((d) => d.scrollTop)).toBeGreaterThan(0);
+    await keys(page, 'g?');
+    await expect(page.locator('#help')).toBeHidden();
+  });
+
+  test(':set nu and :set rnu show line numbers', async ({ openTab, openManager }) => {
+    await openTab('Alpha');
+    await openTab('Beta');
+    const page = await openManager();
+    await keys(page, ':set nu<CR>');
+    await expect(page.locator('.cm-lineNumbers .cm-gutterElement').filter({ hasText: /^3$/ })).toHaveCount(1);
+    await keys(page, ':set rnu<CR>gg');
+    await expect(page.locator('.cm-lineNumbers .cm-gutterElement').filter({ hasText: /^2$/ })).toHaveCount(1);
+  });
+});

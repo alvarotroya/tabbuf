@@ -18,45 +18,8 @@ body {
   font: var(--tb-font-size) / 1.5 var(--tb-font);
 }
 
-/* Header and footer span the window; their content lines up with the editor column. */
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  max-width: var(--tb-max-width);
-  margin: 0 auto;
-  padding: 14px 24px 10px;
-  white-space: nowrap;
-  overflow: hidden;
-  font-size: 12px;
-}
-
-.bar-wrap {
-  border-bottom: 1px solid var(--tb-border);
-}
-
-.brand {
-  font-weight: 700;
-  color: var(--tb-header);
-}
-
-.spacer {
-  flex: 1;
-}
-
 .muted {
   color: var(--tb-muted);
-}
-
-.flag {
-  padding: 0 6px;
-  border-radius: 4px;
-  background: var(--tb-border);
-}
-
-.flag.warn {
-  color: var(--tb-error);
 }
 
 kbd {
@@ -81,7 +44,8 @@ kbd {
 }
 
 .message {
-  padding: 8px 24px;
+  padding: 6px 24px;
+  font-size: 13px;
 }
 
 .message.error {
@@ -100,18 +64,39 @@ kbd {
 }
 
 .cm-editor .cm-scroller {
-  justify-content: center;
   font-family: var(--tb-font);
   line-height: var(--tb-line-height);
 }
 
+/* As wide as the longest line, within bounds, and centred; longer lines scroll sideways. */
 .cm-editor .cm-content {
-  flex: 0 1 var(--tb-max-width);
-  width: 100%;
+  flex: 0 0 auto;
+  width: max-content;
+  min-width: min(var(--tb-min-width), 100%);
   max-width: var(--tb-max-width);
   margin: 0 auto;
   padding: 16px 0 48px;
   caret-color: var(--tb-cursor);
+}
+
+/* With line numbers, the numbers and the text are centred together. */
+.cm-editor .cm-gutters {
+  margin-left: auto;
+  border: none;
+  background: var(--tb-bg);
+  color: var(--tb-muted);
+}
+
+.cm-editor .cm-scroller:has(.cm-gutters) .cm-content {
+  margin-left: 0;
+}
+
+.cm-editor .cm-gutterElement {
+  padding: 0 4px 0 12px;
+}
+
+.cm-editor .cm-placeholder {
+  color: var(--tb-muted);
 }
 
 .cm-editor .cm-line {
@@ -148,11 +133,62 @@ kbd {
 }
 
 .cm-editor .cm-vim-panel {
-  width: 100%;
-  max-width: var(--tb-max-width);
-  margin: 0 auto;
   padding: 6px 24px;
   font-family: var(--tb-font);
+}
+
+/* Status line: mode, buffer state and key hints on the left, counts on the right. */
+.tb-status {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 24px;
+  font-size: 12px;
+  color: var(--tb-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.tb-status-left,
+.tb-status-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.tb-mode {
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--tb-accent);
+  color: var(--tb-bg);
+  font-weight: 700;
+}
+
+.tb-mode-insert {
+  background: var(--tb-new);
+}
+
+.tb-mode-visual {
+  background: var(--tb-header);
+}
+
+.tb-name {
+  color: var(--tb-fg);
+}
+
+.tb-stale {
+  color: var(--tb-error);
+}
+
+.tb-pending {
+  color: var(--tb-fg);
+}
+
+@media (max-width: 900px) {
+  .tb-hints {
+    display: none;
+  }
 }
 
 .cm-editor .cm-vim-panel input {
@@ -167,9 +203,9 @@ kbd {
 
 /* Buffer decorations */
 .tb-icon {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
   margin-right: 10px;
   vertical-align: -3px;
 }
@@ -179,9 +215,17 @@ kbd {
   height: 16px;
 }
 
+/* On the favicon's corner, so pinned titles line up with the others. */
+.tb-pin {
+  position: absolute;
+  right: -7px;
+  top: -7px;
+  line-height: 1;
+}
+
 .tb-pin::before {
   content: '📌';
-  font-size: 10px;
+  font-size: 9px;
 }
 
 .tb-dot {
@@ -202,12 +246,48 @@ kbd {
 .tb-url {
   margin-left: 24px;
   color: var(--tb-muted);
-  font-size: 0.8em;
+  font-size: 0.85em;
   font-weight: 400;
 }
 
-.tb-dup {
+/* Stands in for the tab character between title and URL. */
+.tb-sep {
+  display: inline-flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding-right: 2ch;
+  box-sizing: border-box;
+  vertical-align: top;
+  height: calc(var(--tb-line-height) * 1em);
+}
+
+.tb-url-text {
+  color: var(--tb-muted);
+}
+
+.tb-edited .tb-url-text,
+.tb-sign,
+.tb-warn-note {
+  color: var(--tb-dup);
+}
+
+.tb-sign {
+  display: inline-block;
+  width: 20px;
+  margin-left: -20px;
+  font-weight: 700;
+}
+
+.tb-warn-note {
+  margin-left: 24px;
+  font-size: 0.85em;
+}
+
+.tb-dup-end {
   margin-left: 12px;
+}
+
+.tb-dup {
   padding: 1px 6px;
   border: 1px solid currentColor;
   border-radius: 4px;
@@ -232,15 +312,22 @@ kbd {
   color: var(--tb-new);
 }
 
-.tb-error {
+.cm-editor .cm-line.tb-error,
+.cm-editor .cm-line.cm-activeLine.tb-error {
   background: var(--tb-error-bg);
+  box-shadow: inset 3px 0 var(--tb-error);
 }
 
 .tb-error-note {
   margin-left: 24px;
   color: var(--tb-error);
-  font-size: 0.8em;
+  font-size: 0.85em;
   font-weight: 400;
+}
+
+.tb-error-note::before {
+  content: 'E: ';
+  font-weight: 700;
 }
 
 .tb-color-grey { background: #5f6368; }
@@ -257,6 +344,7 @@ kbd {
 .overlay {
   position: fixed;
   inset: 0;
+  z-index: 1000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -268,7 +356,7 @@ kbd {
 }
 
 .dialog {
-  width: min(600px, calc(100% - 32px));
+  width: min(760px, calc(100% - 32px));
   max-height: calc(100% - 32px);
   overflow: auto;
   padding: 20px 24px;
@@ -300,14 +388,15 @@ kbd {
 
 .changes ul {
   margin: 0;
-  padding-left: 18px;
+  padding-left: 4px;
+  list-style: none;
   line-height: 1.8;
 }
 
 .changes li {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  padding-left: 1.2em;
+  text-indent: -1.2em;
 }
 
 .changes .warn {
@@ -318,6 +407,61 @@ kbd {
   margin: 16px 0 0;
   color: var(--tb-muted);
   font-size: 0.85em;
+}
+
+.actions {
+  position: sticky;
+  bottom: -20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px -24px -20px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--tb-border);
+  background: var(--tb-surface);
+}
+
+.actions .keys {
+  flex: 1;
+  margin: 0;
+}
+
+.actions button {
+  font: inherit;
+  padding: 4px 12px;
+  border: 1px solid var(--tb-accent);
+  border-radius: 6px;
+  background: var(--tb-accent);
+  color: var(--tb-bg);
+  cursor: pointer;
+}
+
+.actions button.secondary {
+  border-color: var(--tb-border);
+  background: transparent;
+  color: var(--tb-fg);
+}
+
+.actions button kbd {
+  margin-right: 4px;
+  background: transparent;
+  border-color: currentColor;
+  color: inherit;
+}
+
+.dialog.help {
+  width: min(1080px, calc(100% - 32px));
+}
+
+.help-columns {
+  display: grid;
+  gap: 0 32px;
+}
+
+@media (min-width: 1000px) {
+  .help-columns {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 .help table {

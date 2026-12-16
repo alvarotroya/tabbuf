@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeUrl, parse } from '../../src/core/parse';
-import { plan, planBuffer, rearrangedSince, type Plan } from '../../src/core/plan';
+import { isSimple, plan, planBuffer, rearrangedSince, type Plan } from '../../src/core/plan';
 import { render } from '../../src/core/render';
 import { NO_GROUP, type WindowState } from '../../src/core/types';
 
@@ -20,17 +20,17 @@ const state: WindowState = {
   groups: [{ id: 10, title: 'Research', color: 'blue', collapsed: false }],
 };
 
-const base = render(state);
+const base = render(state, { urls: false });
 
 function edit(f: (lines: string[]) => string[]): Plan {
-  const result = plan(state, base.titles, parse(f(base.text.split('\n')).join('\n')).lines);
+  const result = plan(state, base, parse(f(base.text.split('\n')).join('\n')).lines);
   if (!result.ok) throw new Error(JSON.stringify(result.errors));
   return result.plan;
 }
 
 function errorsOf(f: (lines: string[]) => string[]) {
   const parsed = parse(f(base.text.split('\n')).join('\n'));
-  const result = plan(state, base.titles, parsed.lines);
+  const result = plan(state, base, parsed.lines);
   return [...parsed.errors, ...(result.ok ? [] : result.errors)];
 }
 
@@ -46,7 +46,7 @@ describe('render', () => {
   });
 
   it('flattens multi-line and empty titles', () => {
-    const r = render({ windowId: 1, groups: [], tabs: [tab(1, 'a\nb'), tab(2, '  ')] });
+    const r = render({ windowId: 1, groups: [], tabs: [tab(1, 'a\nb'), tab(2, '  ')] }, { urls: false });
     expect(r.text).toBe('/1 a b\n/2 https://example.com/2');
   });
 });
@@ -120,16 +120,87 @@ describe('plan', () => {
 
   it('skips tabs closed while editing', () => {
     const current = { ...state, tabs: state.tabs.filter((t) => t.id !== 5) };
-    const result = plan(state, base.titles, parse(base.text).lines, current);
+    const result = plan(state, base, parse(base.text).lines, current);
     expect(result.ok && result.plan.warnings).toHaveLength(1);
     expect(result.ok && result.plan.closeIds).toEqual([]);
   });
 });
 
-describe('errors', () => {
-  it('rejects edited tab titles', () => {
-    expect(errorsOf((l) => l.map((x) => x.replace('GitHub', 'Code')))[0]).toMatchObject({ line: 1 });
+describe('URLs', () => {
+  const shown = render(state);
+  const withUrls = (f: (lines: string[]) => string[], current?: WindowState) =>
+    planBuffer(state, shown, f(shown.text.split('\n')).join('\n'), current);
+
+  it('renders the URL after a tab character and round-trips', () => {
+    expect(shown.text.split('\n')[1]).toBe('/2 GitHub\thttps://example.com/2');
+    const r = withUrls((l) => l);
+    expect(r.ok && r.plan.changes).toEqual([]);
   });
+
+  it('navigates a tab whose URL was edited', () => {
+    const r = withUrls((l) => l.map((x) => x.replace('example.com/2', 'example.org/new')));
+    expect(r.ok && r.plan.navigate).toEqual([{ tabId: 2, url: 'https://example.org/new' }]);
+    expect(r.ok && r.plan.changes).toEqual([
+      { kind: 'navigate', tabId: 2, title: 'GitHub', from: 'https://example.com/2', to: 'https://example.org/new' },
+    ]);
+  });
+
+  it('shows the live URL as the one being replaced', () => {
+    const current = { ...state, tabs: state.tabs.map((t) => (t.id === 2 ? { ...t, url: 'https://moved.com/' } : t)) };
+    const r = withUrls((l) => l.map((x) => x.replace('example.com/2', 'example.org/new')), current);
+    expect(r.ok && r.plan.changes[0]).toMatchObject({ from: 'https://moved.com/' });
+  });
+
+  it('rejects an invalid URL and an emptied one', () => {
+    const bad = withUrls((l) => l.map((x) => x.replace('https://example.com/2', 'not a url')));
+    expect(!bad.ok && bad.errors[0]).toMatchObject({ line: 1, message: '"not a url" is not a URL' });
+    const empty = withUrls((l) => l.map((x) => x.replace('https://example.com/2', '')));
+    expect(!empty.ok && empty.errors[0]?.message).toMatch(/empty/);
+  });
+
+  it('treats a line without URL as unchanged, and a line replaced by a URL as navigation', () => {
+    const hidden = withUrls((l) => l.map((x) => x.replace(/\t.*$/, '')));
+    expect(hidden.ok && hidden.plan.changes).toEqual([]);
+    const replaced = withUrls((l) => l.map((x) => (x.startsWith('/2 ') ? '/2 example.org' : x)));
+    expect(replaced.ok && replaced.plan.navigate).toEqual([{ tabId: 2, url: 'https://example.org/' }]);
+  });
+
+  it('opens the edited URL of a pasted copy instead of duplicating', () => {
+    const r = withUrls((l) => [...l, l[1]!.replace('example.com/2', 'example.org/copy')]);
+    expect(r.ok && r.plan.entries.at(-1)!.tab).toEqual({ kind: 'open', url: 'https://example.org/copy', line: 6 });
+    expect(r.ok && r.plan.navigate).toEqual([]);
+  });
+
+  it('opens a new line by its last field', () => {
+    const r = withUrls((l) => [...l, 'Some title\texample.org/x']);
+    expect(r.ok && r.plan.entries.at(-1)!.tab).toEqual({ kind: 'open', url: 'https://example.org/x', line: 6 });
+  });
+
+  it('ignores edited titles and reports them', () => {
+    const r = withUrls((l) => l.map((x) => x.replace('GitHub', 'Code')));
+    expect(r.ok && r.plan.changes).toEqual([]);
+    expect(r.ok && r.plan.ignored).toEqual([{ line: 1, message: 'Title edits are ignored: "Code"' }]);
+    const hidden = planBuffer(state, base, base.text.replace('GitHub', 'Code'));
+    expect(hidden.ok && hidden.plan.ignored).toHaveLength(1);
+  });
+
+  it('does not check URLs it did not render', () => {
+    const odd: WindowState = { windowId: 1, groups: [], tabs: [tab(1, 'Data', { url: 'data:text/html,a b' })] };
+    const r = render(odd);
+    expect(r.text).toBe('/1 Data');
+    const result = planBuffer(odd, r, r.text);
+    expect(result.ok && result.plan.changes).toEqual([]);
+  });
+
+  it('counts only safe edits as simple', () => {
+    const move = withUrls((l) => [l[0]!, l[5]!, ...l.slice(1, 5)]);
+    const nav = withUrls((l) => l.map((x) => x.replace('example.com/2', 'example.org/new')));
+    expect(move.ok && isSimple(move.plan)).toBe(true);
+    expect(nav.ok && isSimple(nav.plan)).toBe(false);
+  });
+});
+
+describe('errors', () => {
 
   it('rejects indented lines without a group', () => {
     expect(errorsOf((l) => ['    ' + l[0]!.trim(), ...l.slice(1)])[0]?.message).toMatch(/Pinned|no group/);
@@ -160,12 +231,12 @@ describe('review regressions', () => {
   it('keeps a tab whose title starts with ## a tab', () => {
     const s2: WindowState = { windowId: 1, groups: [], tabs: [tab(1, '## Notes'), tab(2, 'B')] };
     const r = render(s2);
-    const result = planBuffer(s2, r.titles, r.text);
+    const result = planBuffer(s2, r, r.text);
     expect(result.ok && result.plan.changes).toEqual([]);
   });
 
   it('never reports success when a line fails to parse', () => {
-    const result = planBuffer(state, base.titles, base.text.replace('(blue)', '(teal)'));
+    const result = planBuffer(state, base, base.text.replace('(blue)', '(teal)'));
     expect(result.ok).toBe(false);
   });
 

@@ -2,7 +2,15 @@ import { NO_GROUP, type GroupState, type WindowState } from './types';
 
 export const INDENT = '    ';
 
+/** Separates a tab's title from its URL on a buffer line. */
+export const URL_SEP = '\t';
+
 export type LineRef = { kind: 'tab'; id: number } | { kind: 'group'; id: number };
+
+export interface RenderOptions {
+  /** Show each tab's URL as text after its title. */
+  urls: boolean;
+}
 
 export interface Rendered {
   text: string;
@@ -10,12 +18,20 @@ export interface Rendered {
   lines: LineRef[];
   /** Tab titles exactly as rendered, to detect edits on write. */
   titles: Map<number, string>;
+  /** Tab URLs as rendered, to detect edits on write. */
+  urls: Map<number, string>;
 }
 
-/** Titles may contain line breaks or be empty; neither fits a buffer line. */
+/** Titles may contain line breaks, tabs or be empty; none of these fits a buffer line. */
 export function displayTitle(title: string, url: string): string {
   const flat = title.replace(/\s+/g, ' ').trim();
   return flat || url || '(untitled)';
+}
+
+/** URLs never contain whitespace, but `data:` URLs can be huge; such tabs show no URL. */
+export function displayUrl(url: string): string | undefined {
+  if (url === '' || /\s/.test(url) || url.length > 2000) return undefined;
+  return url;
 }
 
 export function headerText(group: Pick<GroupState, 'title' | 'color' | 'collapsed'>): string {
@@ -32,11 +48,17 @@ export function groupIdPrefix(id: number): string {
   return `/g${id} `;
 }
 
-export function render(state: WindowState): Rendered {
+/** A tab line's text after the hidden id. */
+export function tabText(title: string, url: string | undefined): string {
+  return url === undefined ? title : title + URL_SEP + url;
+}
+
+export function render(state: WindowState, options: RenderOptions = { urls: true }): Rendered {
   const groups = new Map(state.groups.map((g) => [g.id, g]));
   const out: string[] = [];
   const lines: LineRef[] = [];
   const titles = new Map<number, string>();
+  const urls = new Map<number, string>();
   let currentGroup = NO_GROUP;
 
   for (const tab of state.tabs) {
@@ -51,11 +73,13 @@ export function render(state: WindowState): Rendered {
     }
     currentGroup = tab.groupId;
     const title = displayTitle(tab.title, tab.url);
+    const url = displayUrl(tab.url);
     titles.set(tab.id, title);
+    if (url !== undefined) urls.set(tab.id, url);
     const indent = tab.groupId === NO_GROUP ? '' : INDENT;
-    out.push(indent + tabIdPrefix(tab.id) + title);
+    out.push(indent + tabIdPrefix(tab.id) + tabText(title, options.urls ? url : undefined));
     lines.push({ kind: 'tab', id: tab.id });
   }
 
-  return { text: out.join('\n'), lines, titles };
+  return { text: out.join('\n'), lines, titles, urls };
 }

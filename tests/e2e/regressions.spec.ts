@@ -29,7 +29,7 @@ test('writing is refused when the window was rearranged meanwhile; :w! forces', 
     const [g] = await chrome.tabGroups.query({ title: 'Orig' });
     await chrome.tabGroups.update(g!.id, { title: 'Renamed', color: 'red' });
   });
-  await expect(page.locator('#flags')).toContainText('window changed');
+  await expect(page.locator('.tb-status')).toContainText('window changed');
   await keys(page, ':w<CR>');
   await expect(page.locator('#message')).toContainText('W11');
   await keys(page, ':w!<CR>');
@@ -88,7 +88,7 @@ test('a tab titled with ## stays a tab', async ({ sw, openTab, openManager }) =>
   await openTab('Beta');
   const page = await openManager();
   await keys(page, 'gg/Beta<CR>dd:w<CR>y');
-  await expect(page.locator('#message')).toContainText('Applied 1 change');
+  await expect(page.locator('#message')).toContainText('Applied: closed 1');
   expect(await layout(sw)).toEqual(['## Notes']);
 });
 
@@ -102,7 +102,7 @@ test('the shortcut in another window keeps unsaved popup edits', async ({ contex
   await expect.poll(async () => (await tabs(sw)).some((t) => t.title === 'Other')).toBe(true);
   await triggerShortcut(sw, 'Other');
   await expect(page.locator('#message')).toContainText('Unsaved changes for the previous window');
-  await expect(page.locator('#flags')).toContainText('modified');
+  await expect(page.locator('.tb-name')).toHaveText('tabbuf [+]');
 });
 
 test('two quick opens create one popup', async ({ sw, openTab }) => {

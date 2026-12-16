@@ -40,7 +40,7 @@ Open the settings with `:options` or from `chrome://extensions`. They have:
 ```css
 :root {
   --tb-line-height: 2.2;
-  --tb-max-width: 1000px;
+  --tb-max-width: 1200px;
   --tb-font: 'Iosevka', monospace;
 }
 ```
@@ -61,19 +61,30 @@ All Vim editing works: counts, text objects, registers, visual mode, `.`, undo. 
 | `:q!` | Discard changes and close |
 | `Ctrl-L` | Reload from the browser |
 | `:e!` | Discard changes and reload |
-| `g?` | Help |
+| `g?`, `:h` | Help |
+| `gd`, `:set urls`, `:set nourls` | Show or hide URLs. Hiding keeps URLs you edited |
+| `:set nu`, `:set rnu` | Line numbers, relative line numbers |
 | `:sort`, `:sort!` | Sort tabs by title, or in reverse; `:sort url` and `:sort domain` sort by those. With a range (`:'<,'>sort` from visual mode) only those lines |
 | `:groupby domain` | Put ungrouped tabs that share a domain into one group per domain |
 | `:dedup` | Delete duplicate tab lines, keeping the pinned tab, else the active one, else the first. Works on a range too |
+| `:cleanurls` | Remove tracking parameters (`utm_*`, `fbclid`, `gclid`, …) from URLs. Works on a range too |
 | `:options` | Open the settings |
 
-`:sort`, `:groupby` and `:dedup` only rewrite the buffer, so you can check or undo the result; `:w` applies it. Sorting keeps tabs in their group and leaves pinned tabs at the top.
+`:sort`, `:groupby`, `:dedup` and `:cleanurls` only rewrite the buffer, so you can check or undo the result; `:w` applies it. Sorting keeps tabs in their group and leaves pinned tabs at the top.
 
 Tabs whose URL (ignoring the `#fragment`) appears on more than one line are marked `dup ×N`.
 
-`q` closes the buffer, so it is not available for recording macros.
+`q` closes the buffer, so it is not available for recording macros. Search and `:s` use JavaScript regular expressions, not Vim's: escape `?` and `+`, and note that `[^…]` also matches line breaks.
 
 ## The buffer
+
+Each tab line is its title, a tab character, then its URL:
+
+```
+GitHub - foo/bar          https://github.com/foo/bar
+## Research (blue)
+    oil.nvim README       https://github.com/stevearc/oil.nvim
+```
 
 | Edit | Result on `:w` |
 |---|---|
@@ -84,6 +95,8 @@ Tabs whose URL (ignoring the `#fragment`) appears on more than one line are mark
 | Edit `## Name (color)` | Rename or recolour the group; add `collapsed` to collapse it |
 | New `## Name (color)` with indented tabs below | Create a group |
 | Delete a header line | Its tabs join the group above |
+| Edit the URL after the title (for example `$ciW`) | Load the new URL in that tab |
+| Replace a line's text with a URL (`0C`) | Load that URL in the tab |
 | A new line with a URL or domain | Open a tab |
 | `yy` + `p` on a tab line | Duplicate the tab |
 
@@ -91,7 +104,9 @@ Colours: grey, blue, red, yellow, green, pink, purple, cyan, orange.
 
 If the window is rearranged in Chrome while you have unsaved edits, `:w` refuses (`W11`) so it does not undo those changes; `:e!` reloads, `:w!` applies only your edits.
 
-Tab titles cannot be edited (browsers do not allow renaming tabs); put the tab in a named group instead. Pinned tabs must stay at the top and cannot be grouped.
+Browsers cannot rename tabs, so edited titles are ignored: the line is marked, the confirmation lists them, and the titles are restored after writing. Name a group instead. Edits that would change the hidden tab ID at the start of a line are refused. Pinned tabs must stay at the top and cannot be grouped.
+
+Loading a new URL replaces the page in that tab; unsaved form input on it is lost, and it cannot be undone from tabbuf (the tab's back button still works).
 
 ## Development
 

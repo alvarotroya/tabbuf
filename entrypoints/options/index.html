@@ -23,6 +23,23 @@
       </section>
 
       <section>
+        <h2>Editor</h2>
+        <h3>URLs</h3>
+        <label class="choice"><input type="checkbox" name="urlsTab" /> Show URLs in the editor tab</label>
+        <label class="choice"><input type="checkbox" name="urlsPopup" /> Show URLs in the popup</label>
+        <p class="muted"><kbd>gd</kbd> in the editor shows or hides them and remembers the choice.</p>
+        <h3>Line spacing</h3>
+        <label class="choice"><input type="radio" name="density" value="comfortable" /> Comfortable</label>
+        <label class="choice"><input type="radio" name="density" value="compact" /> Compact</label>
+        <h3>Confirm before applying</h3>
+        <label class="choice"><input type="radio" name="confirm" value="always" /> Always</label>
+        <label class="choice"
+          ><input type="radio" name="confirm" value="simple" /> Only when tabs close, open or load a new URL (moves and
+          group changes apply right away)</label
+        >
+      </section>
+
+      <section>
         <h2>Theme</h2>
         <div id="themes" class="themes" role="radiogroup" aria-label="Theme"></div>
       </section>
@@ -30,7 +47,7 @@
       <section>
         <h2>Custom CSS</h2>
         <p class="muted">
-          Applied after the theme. Override the variables below or any rule; the editor lines are
+          Saved as you type and applied after the theme. Override the variables below or any rule; the editor lines are
           <code>.cm-line</code>, group headers <code>.tb-header</code>, URLs <code>.tb-url</code>, duplicate marks
           <code>.tb-dup</code>.
         </p>
@@ -41,7 +58,6 @@
   --tb-accent: hotpink;
 }"></textarea>
         <div class="row">
-          <button id="save">Save CSS</button>
           <button id="reset" class="secondary">Clear</button>
           <span id="status" class="muted" role="status"></span>
         </div>

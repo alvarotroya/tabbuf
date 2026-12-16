@@ -12,7 +12,8 @@ const MAX_ROUNDS = 3;
  * Carry out a plan in one window, as computed against `base`.
  *
  * Tabs are opened before any are closed, so the window never runs out of tabs midway;
- * the manager's own tab, if it is to close, closes at the very end.
+ * then tabs with a changed URL load it; the manager's own tab, if it is to close, closes at
+ * the very end.
  * Chrome adjusts groups when tabs move across them, so ungroup, move and group run in
  * rounds until the window matches the plan. Group properties are only sent when they
  * differ from `base`.
@@ -61,6 +62,10 @@ export async function applyPlan(
       for (const id of toClose) await attempt('Close tab', () => chrome.tabs.remove(id));
     }
   }
+  for (const n of p.navigate) {
+    if (live.has(n.tabId)) await attempt(`Load ${n.url}`, () => chrome.tabs.update(n.tabId, { url: n.url }));
+  }
+
   const groupIds = new Map<string, number>();
   for (const g of p.groups) if (g.existingId !== undefined) groupIds.set(g.key, g.existingId);
 

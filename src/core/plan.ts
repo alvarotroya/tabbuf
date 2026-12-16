@@ -1,5 +1,5 @@
 import { normalizeUrl, parse, type ParsedLine } from './parse';
-import { displayTitle } from './render';
+import { displayTitle, type Rendered } from './render';
 import { NO_GROUP, type GroupColor, type GroupState, type LineError, type TabState, type WindowState } from './types';
 
 /** A tab in the target order. */
@@ -29,6 +29,7 @@ export type Change =
   | { kind: 'open'; url: string }
   | { kind: 'duplicate'; title: string }
   | { kind: 'move'; title: string }
+  | { kind: 'navigate'; tabId: number; title: string; from: string; to: string }
   | { kind: 'regroup'; title: string; from?: string; to?: string }
   | { kind: 'create-group'; name: string; color?: GroupColor; size: number }
   | { kind: 'rename-group'; from: string; to: string }
@@ -40,7 +41,11 @@ export interface Plan {
   entries: TargetEntry[];
   groups: TargetGroup[];
   closeIds: number[];
+  /** Existing tabs that load a new URL in place. */
+  navigate: { tabId: number; url: string }[];
   changes: Change[];
+  /** Edits that have no effect, such as changed tab titles; the buffer is restored after writing. */
+  ignored: LineError[];
   /** Notes about lines that were skipped, such as tabs closed since the buffer was rendered. */
   warnings: LineError[];
 }
@@ -51,19 +56,23 @@ export function groupLabel(name: string): string {
   return name || '(unnamed group)';
 }
 
+export type RenderedFields = Pick<Rendered, 'titles' | 'urls'>;
+
 /**
  * Compare the buffer with the window state it was rendered from and work out what to do.
- * `titles` are the tab titles as rendered; a tab line whose text differs is an error,
- * because tabs cannot be renamed.
+ * `rendered` holds the titles and URLs as rendered. Tabs cannot be renamed, so a changed
+ * title is ignored; a changed URL makes the tab navigate.
  */
 export function plan(
   base: WindowState,
-  titles: Map<number, string>,
+  rendered: RenderedFields,
   lines: ParsedLine[],
   current?: WindowState,
 ): PlanResult {
   const errors: LineError[] = [];
   const warnings: LineError[] = [];
+  const ignored: LineError[] = [];
+  const navigate: { tabId: number; url: string }[] = [];
   const baseTabs = new Map(base.tabs.map((t) => [t.id, t]));
   const baseGroups = new Map(base.groups.map((g) => [g.id, g]));
   const liveTabs = current ? new Set(current.tabs.map((t) => t.id)) : undefined;
@@ -107,27 +116,32 @@ export function plan(
         errors.push({ line: pl.line, message: 'Unknown tab. Reload the buffer with Ctrl-L' });
         continue;
       }
-      const rendered = titles.get(pl.id) ?? displayTitle(source.title, source.url);
-      if (pl.text !== rendered) {
-        errors.push({
-          line: pl.line,
-          message: 'Tab titles cannot be changed. Put the tab in a named group instead',
-        });
+      const renderedTitle = rendered.titles.get(pl.id) ?? displayTitle(source.title, source.url);
+      const edit = readTabLine(pl, renderedTitle, rendered.urls.get(pl.id));
+      if ('message' in edit) {
+        errors.push(edit);
         continue;
+      }
+      if (edit.titleEdited) {
+        ignored.push({ line: pl.line, message: `Title edits are ignored: "${pl.title}"` });
       }
       if (liveTabs && !liveTabs.has(pl.id)) {
-        warnings.push({ line: pl.line, message: `Skipped "${rendered}": the tab was closed meanwhile` });
+        warnings.push({ line: pl.line, message: `Skipped "${renderedTitle}": the tab was closed meanwhile` });
         continue;
       }
-      if (seenTabs.has(pl.id)) tab = { kind: 'duplicate', sourceId: pl.id, line: pl.line };
-      else {
+      const to = edit.url !== undefined && edit.url !== source.url ? edit.url : undefined;
+      if (seenTabs.has(pl.id)) {
+        tab = to ? { kind: 'open', url: to, line: pl.line } : { kind: 'duplicate', sourceId: pl.id, line: pl.line };
+      } else {
         seenTabs.add(pl.id);
         tab = { kind: 'existing', tabId: pl.id, line: pl.line };
+        if (to) navigate.push({ tabId: pl.id, url: to });
       }
     } else {
-      const url = normalizeUrl(pl.text);
+      const typed = pl.url ?? pl.text;
+      const url = normalizeUrl(typed);
       if (!url) {
-        errors.push({ line: pl.line, message: `"${pl.text}" is not a URL` });
+        errors.push({ line: pl.line, message: typed ? `"${typed}" is not a URL` : 'A new tab line needs a URL' });
         continue;
       }
       tab = { kind: 'open', url, line: pl.line };
@@ -155,9 +169,32 @@ export function plan(
     .filter((t) => !seenTabs.has(t.id) && (!liveTabs || liveTabs.has(t.id)))
     .map((t) => t.id);
 
-  const result: Plan = { entries: ordered, groups, closeIds, changes: [], warnings };
-  result.changes = describe(base, baseTabs, baseGroups, result, groupSizes);
+  const result: Plan = { entries: ordered, groups, closeIds, navigate, changes: [], warnings, ignored };
+  result.changes = describe(base, baseTabs, baseGroups, result, groupSizes, current);
   return { ok: true, plan: result };
+}
+
+/**
+ * What an edited line of an existing tab asks for. Unchanged fields need no checks, so a
+ * tab with an unusual URL never blocks a write.
+ * - title and URL: a changed URL navigates; it must be a valid URL.
+ * - no URL field: the URL is unchanged, unless the whole text was replaced by a URL.
+ */
+export function readTabLine(
+  pl: Extract<ParsedLine, { kind: 'tab' }>,
+  renderedTitle: string,
+  renderedUrl: string | undefined,
+): { url?: string; titleEdited: boolean } | LineError {
+  if (pl.url !== undefined) {
+    const titleEdited = pl.title !== renderedTitle;
+    if (pl.url === renderedUrl || (pl.url === '' && renderedUrl === undefined)) return { titleEdited };
+    const url = normalizeUrl(pl.url);
+    if (!url) return { line: pl.line, message: pl.url ? `"${pl.url}" is not a URL` : 'The URL is empty' };
+    return { url, titleEdited };
+  }
+  if (pl.title === renderedTitle) return { titleEdited: false };
+  const url = /\s/.test(pl.title) ? undefined : normalizeUrl(pl.title);
+  return url ? { url, titleEdited: false } : { titleEdited: true };
 }
 
 /**
@@ -204,6 +241,7 @@ function describe(
   baseGroups: Map<number, GroupState>,
   p: Plan,
   groupSizes: Map<string, number>,
+  current?: WindowState,
 ): Change[] {
   const changes: Change[] = [];
   const title = (id: number) => {
@@ -219,6 +257,12 @@ function describe(
     id === NO_GROUP ? undefined : groupLabel(baseGroups.get(id)?.title ?? '');
 
   for (const id of p.closeIds) changes.push({ kind: 'close', tabId: id, title: title(id) });
+
+  const liveUrls = new Map((current ?? base).tabs.map((t) => [t.id, t.url]));
+  for (const n of p.navigate) {
+    const from = liveUrls.get(n.tabId) ?? baseTabs.get(n.tabId)?.url ?? '';
+    changes.push({ kind: 'navigate', tabId: n.tabId, title: title(n.tabId), from, to: n.url });
+  }
 
   for (const g of p.groups) {
     const size = groupSizes.get(g.key) ?? 0;
@@ -304,15 +348,22 @@ export function hasChanges(p: Plan): boolean {
   return p.changes.length > 0;
 }
 
+const SIMPLE: Change['kind'][] = ['move', 'regroup', 'create-group', 'rename-group', 'recolor-group', 'collapse-group', 'remove-group'];
+
+/** Whether every change only rearranges tabs or edits groups: nothing closes, opens or loads. */
+export function isSimple(p: Plan): boolean {
+  return p.warnings.length === 0 && p.changes.every((c) => SIMPLE.includes(c.kind));
+}
+
 /** Parse and plan a buffer; parse errors and plan errors are reported together. */
 export function planBuffer(
   base: WindowState,
-  titles: Map<number, string>,
+  rendered: RenderedFields,
   text: string,
   current?: WindowState,
 ): PlanResult {
   const parsed = parse(text);
-  const result = plan(base, titles, parsed.lines, current);
+  const result = plan(base, rendered, parsed.lines, current);
   if (parsed.errors.length === 0) return result;
   const errors = [...parsed.errors, ...(result.ok ? [] : result.errors)].sort((a, b) => a.line - b.line);
   return { ok: false, errors };

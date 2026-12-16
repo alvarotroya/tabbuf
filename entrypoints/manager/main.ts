@@ -1,16 +1,37 @@
-import { history, historyKeymap, defaultKeymap } from '@codemirror/commands';
-import { EditorSelection, EditorState } from '@codemirror/state';
+import { history, historyKeymap, defaultKeymap, insertTab, isolateHistory } from '@codemirror/commands';
+import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state';
 import { indentUnit } from '@codemirror/language';
-import { EditorView, drawSelection, highlightActiveLine, keymap } from '@codemirror/view';
+import {
+  EditorView,
+  drawSelection,
+  highlightActiveLine,
+  keymap,
+  lineNumbers,
+  placeholder,
+  showPanel,
+  type Panel,
+} from '@codemirror/view';
 import { Vim, getCM, vim } from '@replit/codemirror-vim';
-import { planBuffer, rearrangedSince, type Change, type Plan } from '../../src/core/plan';
+import { parseLine } from '../../src/core/parse';
+import { isSimple, planBuffer, readTabLine, rearrangedSince, type Change, type Plan } from '../../src/core/plan';
 import { render, type LineRef, type Rendered } from '../../src/core/render';
 import type { LineError, WindowState } from '../../src/core/types';
 import { applyPlan } from '../../src/browser/apply';
 import { POPUP_KEY, type PopupInfo, type PopupMessage } from '../../src/browser/popup';
 import { readWindow } from '../../src/browser/state';
-import { dedupLines, groupByDomain, sortLines, type Lookup, type SortKey } from '../../src/core/transforms';
-import { applyLook, loadSettings, onSettingsChanged } from '../../src/settings';
+import {
+  cleanUrls,
+  dedupLines,
+  duplicateKey,
+  groupByDomain,
+  sortLines,
+  toggleUrls,
+  urlsShown,
+  type Lookup,
+  type SortKey,
+} from '../../src/core/transforms';
+import { DEFAULTS, applyLook, loadSettings, onSettingsChanged, saveSettings, type Settings } from '../../src/settings';
+import { SYSTEM_THEME, THEMES, themeById } from '../../src/themes';
 import { bufferExtensions, setContext, type DecorationContext } from './decorations';
 
 const params = new URLSearchParams(location.search);
@@ -18,8 +39,6 @@ const isPopup = params.has('window');
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const messageEl = $('message');
-const summaryEl = $('summary');
-const flagsEl = $('flags');
 const confirmEl = $('confirm');
 const confirmBody = $('confirm-body');
 const helpEl = $('help');
@@ -29,7 +48,16 @@ let selfTabId: number | undefined;
 /** The state the buffer was last rendered from. */
 let base: WindowState;
 let rendered: Rendered;
+/** The buffer as rendered with URLs shown and hidden; either counts as unmodified. */
+let renderedTexts: [string, string] = ['', ''];
 let view: EditorView;
+let settings: Settings = DEFAULTS;
+let showUrls = true;
+let numbers: 'off' | 'absolute' | 'relative' = 'off';
+const numbersCompartment = new Compartment();
+let mode = 'normal';
+let pendingKeys = '';
+let statusDom: HTMLElement | undefined;
 let busy = false;
 let stale = false;
 let closing = false;
@@ -38,7 +66,8 @@ let popupWindowId: number | undefined;
 let fromTabId = Number(params.get('from')) || undefined;
 
 function isModified(): boolean {
-  return view.state.doc.toString() !== rendered.text;
+  const text = view.state.doc.toString();
+  return text !== renderedTexts[0] && text !== renderedTexts[1];
 }
 
 function showMessage(text: string, kind: 'info' | 'error' = 'info') {
@@ -46,27 +75,110 @@ function showMessage(text: string, kind: 'info' | 'error' = 'info') {
   messageEl.classList.toggle('error', kind === 'error');
 }
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** Counts for the status line: duplicate lines and lines whose URL was edited. */
+function bufferStats(): { dup: number; edited: number } {
+  const doc = view.state.doc;
+  const counts = new Map<string, number>();
+  let edited = 0;
+  for (let i = 1; i <= doc.lines; i++) {
+    const pl = parseLine(doc.line(i).text, i - 1);
+    if ('message' in pl || pl.kind !== 'tab') continue;
+    if (pl.id !== undefined) {
+      const read = readTabLine(pl, rendered.titles.get(pl.id) ?? '', rendered.urls.get(pl.id));
+      if (!('message' in read) && read.url !== undefined) edited++;
+    }
+    const url = pl.url || (pl.id !== undefined ? base.tabs.find((t) => t.id === pl.id)?.url : undefined);
+    if (url) counts.set(duplicateKey(url), (counts.get(duplicateKey(url)) ?? 0) + 1);
+  }
+  let dup = 0;
+  for (const n of counts.values()) if (n > 1) dup += n;
+  return { dup, edited };
+}
+
 function updateBar() {
+  if (!statusDom || !view) return;
   const groups = new Set(base.tabs.map((t) => t.groupId).filter((g) => g !== -1)).size;
-  summaryEl.textContent = `${base.tabs.length} tab${base.tabs.length === 1 ? '' : 's'}, ${groups} group${groups === 1 ? '' : 's'}`;
-  flagsEl.replaceChildren();
-  const add = (text: string, cls = '') => {
+  const { dup, edited } = bufferStats();
+  const line = view.state.doc.lineAt(view.state.selection.main.head).number;
+  const span = (text: string, cls: string) => {
     const s = document.createElement('span');
-    s.className = `flag ${cls}`;
+    s.className = cls;
     s.textContent = text;
-    flagsEl.append(s);
+    return s;
   };
-  if (isModified()) add('[+] modified');
-  if (stale) add('window changed, Ctrl-L to reload', 'warn');
+  const left = span('', 'tb-status-left');
+  left.append(span(mode.toUpperCase(), `tb-mode tb-mode-${mode.split(' ')[0]}`));
+  left.append(span(isModified() ? 'tabbuf [+]' : 'tabbuf', 'tb-name'));
+  if (stale) left.append(span('window changed · Ctrl-L reloads', 'tb-stale'));
+  const hints = span('', 'tb-hints');
+  hints.innerHTML = '<kbd>:w</kbd> apply · <kbd>q</kbd> close · <kbd>gd</kbd> URLs · <kbd>g?</kbd> help';
+  left.append(hints);
+  const parts = [plural(base.tabs.length, 'tab'), plural(groups, 'group')];
+  if (dup) parts.push(`${dup} dup`);
+  if (edited) parts.push(`~${edited}`);
+  parts.push(`${line}/${view.state.doc.lines}`);
+  const right = span(parts.join(' · '), 'tb-status-right');
+  if (pendingKeys) right.prepend(span(pendingKeys, 'tb-pending'));
+  statusDom.replaceChildren(left, right);
+}
+
+const statusPanel = (): Panel => {
+  const dom = document.createElement('div');
+  dom.className = 'tb-status';
+  dom.setAttribute('role', 'status');
+  statusDom = dom;
+  queueMicrotask(updateBar);
+  return {
+    dom,
+    update: (u) => {
+      if (u.docChanged || u.selectionSet) updateBar();
+    },
+  };
+};
+
+function titleWidth(): number {
+  return Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue('--tb-title-width')) || 56;
 }
 
 function context(errors: LineError[] = []): DecorationContext {
   return {
     tabs: new Map(base.tabs.map((t) => [t.id, t])),
     groups: new Map(base.groups.map((g) => [g.id, g])),
-    selfTabId,
+    titles: rendered.titles,
+    urls: rendered.urls,
     errors,
+    titleWidth: titleWidth(),
   };
+}
+
+function lineNumberExtension() {
+  if (numbers === 'off') return [];
+  if (numbers === 'absolute') return lineNumbers();
+  return lineNumbers({
+    formatNumber: (n, state) => {
+      const current = state.doc.lineAt(state.selection.main.head).number;
+      return String(n === current ? n : Math.abs(n - current));
+    },
+  });
+}
+
+function setNumbers(next: typeof numbers) {
+  numbers = next;
+  view.dispatch({ effects: numbersCompartment.reconfigure(lineNumberExtension()) });
+}
+
+/** Relative numbers depend on the cursor line; redraw them when it changes. */
+const relativeNumbers = EditorView.updateListener.of((u) => {
+  if (numbers !== 'relative' || !u.selectionSet) return;
+  const before = u.startState.doc.lineAt(u.startState.selection.main.head).number;
+  const after = u.state.doc.lineAt(u.state.selection.main.head).number;
+  if (before !== after) queueMicrotask(() => setNumbers('relative'));
+});
+
+function refused() {
+  showMessage('Refused: that edit would change a hidden tab id and point the line at another tab', 'error');
 }
 
 /** Tab id on the cursor line, or undefined. */
@@ -110,15 +222,22 @@ function createState(text: string, cursor: number): EditorState {
     doc: text,
     selection: EditorSelection.cursor(cursor),
     extensions: [
-      vim({ status: true }),
+      showPanel.of(statusPanel),
+      vim({ status: false }),
       history(),
       indentUnit.of('    '),
       EditorState.tabSize.of(4),
       drawSelection(),
       highlightActiveLine(),
+      Prec.highest(
+        keymap.of([{ key: 'Tab', run: (v) => (getCM(v)?.state.vim?.insertMode ? insertTab(v) : false) }]),
+      ),
       keymap.of([...defaultKeymap, ...historyKeymap]),
       EditorView.contentAttributes.of({ 'aria-label': 'Tabs buffer', spellcheck: 'false', autocapitalize: 'off' }),
-      bufferExtensions(),
+      placeholder('No other tabs in this window. Type a URL on a new line and :w to open it'),
+      numbersCompartment.of(lineNumberExtension()),
+      relativeNumbers,
+      bufferExtensions(refused),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) {
           updateBar();
@@ -155,13 +274,21 @@ async function reload({ fresh = false, keepTab }: { fresh?: boolean; keepTab?: n
     const active = fromTabId ?? next.tabs.find((t) => t.active)?.id;
     at = { ref: active === undefined ? undefined : { kind: 'tab', id: active }, line: 0 };
   }
+  // Keep whether URLs are shown, as toggled or undone in the buffer.
+  if (view && !fresh && view.state.doc.length > 0) showUrls = urlsShown(view.state.doc.toString().split('\n'), rendered.urls);
   base = next;
-  rendered = render(base);
+  renderedTexts = [render(base, { urls: true }).text, render(base, { urls: false }).text];
+  rendered = render(base, { urls: showUrls });
   stale = false;
   const line = lineOf(rendered, at);
 
-  if (!view) view = new EditorView({ parent: $('editor'), state: createState(rendered.text, 0) });
-  else if (fresh || view.state.doc.toString() !== rendered.text) view.setState(createState(rendered.text, 0));
+  if (!view) {
+    view = new EditorView({ parent: $('editor'), state: createState(rendered.text, 0) });
+    watchMode();
+  } else if (fresh || view.state.doc.toString() !== rendered.text) {
+    view.setState(createState(rendered.text, 0));
+    watchMode();
+  }
   view.dispatch({
     effects: setContext.of(context()),
     selection: EditorSelection.cursor(cursorAt(view.state.doc, line, at.ref && keepTab === undefined ? at.col : 0)),
@@ -170,11 +297,37 @@ async function reload({ fresh = false, keepTab }: { fresh?: boolean; keepTab?: n
   updateBar();
 }
 
+/** Follow Vim's mode and pending keys for the status line. */
+function watchMode() {
+  const cm = getCM(view);
+  if (!cm) return;
+  mode = 'normal';
+  pendingKeys = '';
+  cm.on('vim-mode-change', (e: { mode: string; subMode?: string }) => {
+    mode = e.mode + (e.subMode === 'linewise' ? ' line' : e.subMode === 'blockwise' ? ' block' : '');
+    updateBar();
+  });
+  // Signalled after the key was handled; a finished command has cleared the status by then.
+  cm.on('vim-keypress', () => {
+    const state = cm.state.vim;
+    pendingKeys = state && !state.insertMode ? (state.status ?? '') : '';
+    updateBar();
+  });
+  cm.on('vim-command-done', () => {
+    pendingKeys = '';
+    updateBar();
+  });
+}
+
+const MANY_PAGES = 10;
+
 function changeSections(p: Plan): [string, string[], string?][] {
   const by = <K extends Change['kind']>(kind: K) => p.changes.filter((c): c is Extract<Change, { kind: K }> => c.kind === kind);
+  const navigate = by('navigate');
   const sections: [string, string[], string?][] = [
-    ['Close', by('close').map((c) => c.title)],
-    ['Open', by('open').map((c) => c.url)],
+    ['Close', by('close').map((c) => `− ${c.title}`)],
+    ['Open', by('open').map((c) => `+ ${c.url}`)],
+    ['Load a new URL', navigate.map((c) => `~ ${c.title}: ${c.from} → ${c.to}`)],
     ['Duplicate', by('duplicate').map((c) => c.title)],
     ['Move', by('move').map((c) => c.title)],
     ['Change group', by('regroup').map((c) => `${c.title}: ${c.from ?? 'no group'} → ${c.to ?? 'no group'}`)],
@@ -189,13 +342,19 @@ function changeSections(p: Plan): [string, string[], string?][] {
       ],
     ],
     ['Skipped', p.warnings.map((w) => w.message), 'warn'],
+    ['Ignored (tabs cannot be renamed; titles are restored)', p.ignored.map((w) => `Line ${w.line + 1}: ${w.message.replace(/^Title edits are ignored: /, '')}`), 'warn'],
   ];
-  if (p.entries.length === 0) sections.unshift(['Warning', ['Every tab is closed, so the window closes too'], 'warn']);
+  const warnings: string[] = [];
+  if (p.entries.length === 0) warnings.push('Every tab is closed, so the window closes too');
+  if (navigate.length >= MANY_PAGES) warnings.push(`${navigate.length} tabs load a new page at once. Unsaved input on those pages is lost`);
+  else if (navigate.length > 0) warnings.push('Loading a new URL cannot be undone here; unsaved input on those pages is lost');
+  if (warnings.length > 0) sections.unshift(['Warning', warnings, 'warn']);
   return sections.filter(([, items]) => items.length > 0);
 }
 
 function confirm(p: Plan): Promise<boolean> {
   confirmBody.replaceChildren();
+  $('confirm-title').textContent = `Apply ${plural(p.changes.length, 'change')}?`;
   for (const [title, items, cls] of changeSections(p)) {
     const h = document.createElement('h3');
     h.textContent = `${title} (${items.length})`;
@@ -209,31 +368,88 @@ function confirm(p: Plan): Promise<boolean> {
     }
     confirmBody.append(h, ul);
   }
-  return modal(confirmEl, (key) => {
-    if (key === 'y' || key === 'Enter') return true;
-    if (key === 'n' || key === 'Escape' || key === 'q') return false;
-    return undefined;
-  });
+  return modal(
+    confirmEl,
+    (key) => {
+      if (key === 'y' || key === 'Enter') return true;
+      if (key === 'n' || key === 'Escape' || key === 'q') return false;
+      return undefined;
+    },
+    (answer) => answer === 'yes',
+  );
 }
 
-function modal<T>(el: HTMLElement, onKey: (key: string) => T | undefined): Promise<T> {
+/** Keys that scroll a dialog, as a fraction of its height (or 'top'/'bottom'). */
+function scrollAmount(e: KeyboardEvent): number | 'top' | 'bottom' | undefined {
+  if (e.key === 'j' || e.key === 'ArrowDown') return 0.1;
+  if (e.key === 'k' || e.key === 'ArrowUp') return -0.1;
+  if ((e.ctrlKey && e.key === 'd') || e.key === 'PageDown' || e.key === ' ') return 0.5;
+  if ((e.ctrlKey && e.key === 'u') || e.key === 'PageUp') return -0.5;
+  if (e.key === 'g' && !e.ctrlKey) return 'top';
+  if (e.key === 'G') return 'bottom';
+  return undefined;
+}
+
+/**
+ * Show a dialog until `onKey` or a button with `data-answer` gives a result. Held keys are
+ * ignored, so the Enter that confirmed `:w` cannot also confirm the dialog.
+ */
+function modal<T>(el: HTMLElement, onKey: (key: string, e: KeyboardEvent) => T | undefined, onButton?: (answer: string) => T): Promise<T> {
   el.hidden = false;
   const dialog = el.querySelector<HTMLElement>('.dialog')!;
+  dialog.scrollTop = 0;
   dialog.focus();
   return new Promise((resolve) => {
-    const handler = (e: KeyboardEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
-      const result = onKey(e.key);
-      if (result === undefined) return;
+    const finish = (result: T) => {
       window.removeEventListener('keydown', handler, true);
+      el.removeEventListener('click', clicked);
       el.hidden = true;
       view.focus();
       resolve(result);
     };
+    const handler = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+      const result = onKey(e.key, e);
+      if (result !== undefined) return finish(result);
+      const amount = scrollAmount(e);
+      if (amount === 'top') dialog.scrollTop = 0;
+      else if (amount === 'bottom') dialog.scrollTop = dialog.scrollHeight;
+      else if (amount !== undefined) dialog.scrollBy({ top: amount * dialog.clientHeight });
+    };
+    const clicked = (e: MouseEvent) => {
+      const answer = (e.target as HTMLElement).closest<HTMLElement>('[data-answer]')?.dataset.answer;
+      if (answer !== undefined && onButton) finish(onButton(answer));
+      else if (e.target === el && onButton) finish(onButton('no'));
+    };
     window.addEventListener('keydown', handler, true);
+    el.addEventListener('click', clicked);
   });
+}
+
+function jumpToLine(line: number) {
+  const doc = view.state.doc;
+  view.dispatch({ selection: EditorSelection.cursor(cursorAt(doc, Math.min(line, doc.lines - 1))), scrollIntoView: true });
+}
+
+const reopenKey = /Mac/.test(navigator.platform) ? '⌘⇧T' : 'Ctrl+Shift+T';
+
+function appliedMessage(p: Plan): string {
+  const count = (kind: Change['kind']) => p.changes.filter((c) => c.kind === kind).length;
+  const parts: string[] = [];
+  const closed = count('close');
+  if (closed) parts.push(`closed ${closed}`);
+  const opened = count('open') + count('duplicate');
+  if (opened) parts.push(`opened ${opened}`);
+  if (count('navigate')) parts.push(`loaded ${count('navigate')}`);
+  if (count('move')) parts.push(`moved ${count('move')}`);
+  const grouped = p.changes.length - closed - opened - count('navigate') - count('move');
+  if (grouped) parts.push(`${grouped} group change${grouped === 1 ? '' : 's'}`);
+  let text = `Applied: ${parts.join(', ')}`;
+  if (p.ignored.length) text += `. Ignored ${plural(p.ignored.length, 'title edit')}`;
+  if (closed) text += `. ${reopenKey} reopens closed tabs`;
+  return text;
 }
 
 async function write(force = false): Promise<boolean> {
@@ -247,17 +463,21 @@ async function write(force = false): Promise<boolean> {
       showMessage('The window was closed', 'error');
       return false;
     }
-    const result = planBuffer(base, rendered.titles, view.state.doc.toString(), current);
+    const result = planBuffer(base, rendered, view.state.doc.toString(), current);
     if (!result.ok) {
       const { errors } = result;
       view.dispatch({ effects: setContext.of(context(errors)) });
       const first = errors[0]!;
-      showMessage(`${errors.length} error${errors.length === 1 ? '' : 's'}. Line ${first.line + 1}: ${first.message}`, 'error');
+      jumpToLine(first.line);
+      showMessage(`${plural(errors.length, 'error')}. Line ${first.line + 1}: ${first.message}`, 'error');
       return false;
     }
     const p = result.plan;
     if (p.changes.length === 0 && p.warnings.length === 0) {
-      showMessage('No changes');
+      if (p.ignored.length > 0) {
+        await reload({ fresh: true, keepTab: cursorTabId() });
+        showMessage('No changes. Tabs cannot be renamed, so the edited titles were restored');
+      } else showMessage('No changes');
       return true;
     }
     if (!force && rearrangedSince(base, current)) {
@@ -267,7 +487,8 @@ async function write(force = false): Promise<boolean> {
       );
       return false;
     }
-    if (!(await confirm(p))) {
+    const skip = settings.confirm === 'simple' && isSimple(p);
+    if (!skip && !(await confirm(p))) {
       showMessage('Cancelled');
       return false;
     }
@@ -276,7 +497,7 @@ async function write(force = false): Promise<boolean> {
     if (p.entries.length === 0) return true; // Every tab was closed, and with them the window.
     await reload({ fresh: true, keepTab });
     if (failures.length > 0) showMessage(`${failures.length} action(s) failed: ${failures.join('; ')}`, 'error');
-    else showMessage(`Applied ${p.changes.length} change${p.changes.length === 1 ? '' : 's'}`);
+    else showMessage(appliedMessage(p));
     return failures.length === 0;
   } finally {
     busy = false;
@@ -328,7 +549,29 @@ function retarget(target: number) {
 }
 
 function showHelp() {
-  void modal(helpEl, () => true);
+  let lastKey = '';
+  void modal(helpEl, (key) => {
+    const g = lastKey === 'g';
+    lastKey = key;
+    if (key === 'q' || key === 'Escape' || key === 'Enter' || (g && key === '?')) return true;
+    return undefined;
+  }, () => true);
+}
+
+/** Show or hide URLs as one undoable edit; lines with an edited URL keep it. */
+function setUrls(show: boolean) {
+  const lines = view.state.doc.toString().split('\n');
+  showUrls = show;
+  rendered = render(base, { urls: show });
+  view.dispatch({ effects: setContext.of(context()) });
+  rewrite(() => ({ lines: toggleUrls(lines, rendered.urls, show), message: '' }));
+  showMessage(show ? 'URLs shown. Edit one and :w to load it' : 'URLs hidden');
+  const key = isPopup ? 'popup' : 'tab';
+  void saveSettings({ showUrls: { ...settings.showUrls, [key]: show } });
+}
+
+function toggleUrlsCommand() {
+  setUrls(!urlsShown(view.state.doc.toString().split('\n'), rendered.urls));
 }
 
 const lookup: Lookup = (id) => {
@@ -349,7 +592,8 @@ function rewrite(fn: (lines: string[]) => { lines: string[]; message: string }) 
   const text = lines.join('\n');
   if (text !== before) {
     const at = cursorRef();
-    view.dispatch({ changes: { from: 0, to: before.length, insert: text } });
+    // Its own undo step, never merged with the typing just before it.
+    view.dispatch({ changes: { from: 0, to: before.length, insert: text }, annotations: isolateHistory.of('full') });
     const index = at.ref ? lines.findIndex((l) => new RegExp(`^\\s*\\/${at.ref!.kind === 'group' ? 'g' : ''}${at.ref!.id} `).test(l)) : -1;
     view.dispatch({ selection: EditorSelection.cursor(cursorAt(view.state.doc, index === -1 ? Math.min(at.line, lines.length - 1) : index, at.col)) });
   }
@@ -395,10 +639,50 @@ function defineVimCommands() {
       };
     });
   });
+  Vim.defineEx('cleanurls', 'cleanu', (_cm, p) => {
+    const [from, to] = range(p);
+    rewrite((lines) => {
+      const r = cleanUrls(lines, from, to ?? lines.length - 1, lookup);
+      return {
+        lines: r.lines,
+        message: r.changed ? `Removed tracking parameters from ${plural(r.changed, 'URL')}. :w to load them` : 'No tracking parameters',
+      };
+    });
+  });
+  Vim.defineEx('help', 'h', () => showHelp());
+  Vim.defineOption('urls', undefined, 'boolean', [], (value?: boolean, cm?: unknown) => {
+    if (value === undefined) return urlsShown(view.state.doc.toString().split('\n'), rendered.urls);
+    if (cm) setUrls(value);
+    return undefined;
+  });
+  Vim.defineOption('number', undefined, 'boolean', ['nu'], (value?: boolean, cm?: unknown) => {
+    if (value === undefined) return numbers === 'absolute';
+    if (cm) setNumbers(value ? 'absolute' : numbers === 'absolute' ? 'off' : numbers);
+    return undefined;
+  });
+  Vim.defineOption('relativenumber', undefined, 'boolean', ['rnu'], (value?: boolean, cm?: unknown) => {
+    if (value === undefined) return numbers === 'relative';
+    if (cm) setNumbers(value ? 'relative' : numbers === 'relative' ? 'off' : numbers);
+    return undefined;
+  });
   Vim.defineEx('options', 'opt', () => void chrome.runtime.openOptionsPage());
+  Vim.defineEx('colorscheme', 'colo', (_cm, p) => {
+    const name = (p.argString ?? '').trim().toLowerCase();
+    const names = [SYSTEM_THEME.id, ...THEMES.map((t) => t.id)];
+    if (!name) {
+      void loadSettings().then((s) => showMessage(`${s.theme}. Available: ${names.join(', ')}`));
+      return;
+    }
+    if (name !== SYSTEM_THEME.id && !themeById(name)) {
+      showMessage(`E185: Cannot find color scheme '${name}'. Available: ${names.join(', ')}`, 'error');
+      return;
+    }
+    void saveSettings({ theme: name });
+  });
   Vim.defineAction('tbGoToTab', () => void goToTab());
   Vim.defineAction('tbClose', () => close());
   Vim.defineAction('tbHelp', () => showHelp());
+  Vim.defineAction('tbToggleUrls', () => toggleUrlsCommand());
   Vim.defineAction('tbReload', () => {
     if (isModified()) showMessage('Unsaved changes. Use :e! to discard them and reload', 'error');
     else void reload().then(() => showMessage('Reloaded'));
@@ -406,6 +690,7 @@ function defineVimCommands() {
   Vim.mapCommand('<CR>', 'action', 'tbGoToTab', {}, { context: 'normal' });
   Vim.mapCommand('q', 'action', 'tbClose', {}, { context: 'normal' });
   Vim.mapCommand('g?', 'action', 'tbHelp', {}, { context: 'normal' });
+  Vim.mapCommand('gd', 'action', 'tbToggleUrls', {}, { context: 'normal' });
   Vim.mapCommand('<C-l>', 'action', 'tbReload', {}, { context: 'normal' });
 }
 
@@ -442,8 +727,14 @@ function watchWindow() {
 }
 
 async function main() {
-  applyLook(await loadSettings());
-  onSettingsChanged((settings) => applyLook(settings));
+  settings = await loadSettings();
+  applyLook(settings);
+  showUrls = settings.showUrls[isPopup ? 'popup' : 'tab'];
+  onSettingsChanged((next) => {
+    settings = next;
+    applyLook(next);
+    if (view) view.dispatch({ effects: setContext.of(context()) });
+  });
   const self = await chrome.tabs.getCurrent();
   windowId = Number(params.get('window')) || self?.windowId || (await chrome.windows.getCurrent()).id!;
   selfTabId = self?.windowId === windowId ? self.id : undefined;
@@ -452,6 +743,10 @@ async function main() {
   await reload();
   view.focus();
   watchWindow();
+  if (!settings.seenHelp) {
+    showHelp();
+    void saveSettings({ seenHelp: true });
+  }
 
   chrome.runtime.onMessage.addListener((msg: PopupMessage) => {
     if (msg.type === 'toggle') close();
@@ -469,6 +764,19 @@ async function main() {
     if (isModified() && !closing) e.preventDefault();
   });
   window.addEventListener('focus', () => view.focus());
+  // The Vim prompt returns focus to the buffer before running the command. If the command
+  // throws (an invalid pattern in :s), Enter's default action would then split a line.
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Enter' && (e.target as HTMLElement).closest?.('.cm-vim-panel')) e.preventDefault();
+    },
+    true,
+  );
+  window.addEventListener('error', (e) => {
+    const text = e.message.replace(/^Uncaught (SyntaxError: )?/, '');
+    showMessage(/regular expression/i.test(text) ? `E486: ${text}` : `Error: ${text}`, 'error');
+  });
 }
 
 void main().catch((e) => showMessage(`Could not load the window: ${e instanceof Error ? e.message : e}`, 'error'));

@@ -55,6 +55,8 @@ export const test = base.extend<Fixtures, { serverPort: number }>({
   sw: async ({ context }, use) => {
     let [sw] = context.serviceWorkers();
     sw ??= await context.waitForEvent('serviceworker');
+    // First-run help would cover the editor in every test.
+    await sw.evaluate(() => chrome.storage.local.set({ settings: { seenHelp: true } }));
     await use(sw);
   },
   extensionId: async ({ sw }, use) => use(sw.url().split('/')[2]!),
@@ -131,8 +133,15 @@ export async function keys(page: Page, input: string) {
   }
 }
 
+/** Buffer lines as shown, with the URL after a tab character where shown. */
 export async function bufferText(page: Page): Promise<string[]> {
-  return page.locator('.cm-line').allInnerTexts();
+  return page.locator('.cm-line').evaluateAll((els) =>
+    els.map((el) => {
+      const copy = el.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('.tb-sep').forEach((w) => w.replaceWith('\t'));
+      return (copy as HTMLElement).innerText ?? copy.textContent ?? '';
+    }),
+  );
 }
 
 /** Opens the popup through the background script, as the shortcut does. */

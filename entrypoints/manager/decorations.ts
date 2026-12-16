@@ -1,5 +1,8 @@
-import { EditorSelection, EditorState, RangeSetBuilder, StateEffect, StateField, type Extension, type Text } from '@codemirror/state';
+import { EditorSelection, EditorState, StateEffect, StateField, type Extension, type Range, type Text } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { parseLine } from '../../src/core/parse';
+import { readTabLine } from '../../src/core/plan';
+import { URL_SEP } from '../../src/core/render';
 import { duplicateKey } from '../../src/core/transforms';
 import type { GroupState, LineError, TabState } from '../../src/core/types';
 
@@ -7,14 +10,18 @@ import type { GroupState, LineError, TabState } from '../../src/core/types';
 export interface DecorationContext {
   tabs: Map<number, TabState>;
   groups: Map<number, GroupState>;
-  selfTabId?: number;
+  /** Titles and URLs as rendered, to mark edited lines. */
+  titles: Map<number, string>;
+  urls: Map<number, string>;
   errors: LineError[];
+  /** Widest title before the URL column, in characters. */
+  titleWidth: number;
 }
 
 export const setContext = StateEffect.define<DecorationContext>();
 
 export const contextField = StateField.define<DecorationContext>({
-  create: () => ({ tabs: new Map(), groups: new Map(), errors: [] }),
+  create: () => ({ tabs: new Map(), groups: new Map(), titles: new Map(), urls: new Map(), errors: [], titleWidth: 56 }),
   update(value, tr) {
     for (const e of tr.effects) if (e.is(setContext)) return e.value;
     if (tr.docChanged && value.errors.length > 0) return { ...value, errors: [] };
@@ -96,6 +103,34 @@ class NoteWidget extends WidgetType {
   }
 }
 
+/** Stands in for the tab character between title and URL: pads titles to one column and holds badges. */
+class SeparatorWidget extends WidgetType {
+  constructor(
+    readonly width: number,
+    readonly badge: string,
+  ) {
+    super();
+  }
+  override eq(other: SeparatorWidget) {
+    return other.width === this.width && other.badge === this.badge;
+  }
+  override toDOM() {
+    const span = document.createElement('span');
+    span.className = 'tb-sep';
+    span.style.width = `${this.width}ch`;
+    if (this.badge) {
+      const b = document.createElement('span');
+      b.className = 'tb-dup';
+      b.textContent = this.badge;
+      span.append(b);
+    }
+    return span;
+  }
+  override ignoreEvent() {
+    return false;
+  }
+}
+
 function faviconUrl(pageUrl: string): string {
   const url = new URL(chrome.runtime.getURL('/_favicon/'));
   url.searchParams.set('pageUrl', pageUrl || 'about:blank');
@@ -103,53 +138,68 @@ function faviconUrl(pageUrl: string): string {
   return url.href;
 }
 
-function shortUrl(url: string): string {
-  try {
-    const u = new URL(url);
-    if (u.protocol === 'http:' || u.protocol === 'https:') {
-      const path = u.pathname === '/' ? '' : u.pathname;
-      let shown = u.host.replace(/^www\./, '') + path + u.search;
-      try {
-        shown = decodeURI(shown);
-      } catch {
-        // keep the encoded form
-      }
-      return shown.slice(0, 80);
-    }
-  } catch {
-    // fall through
-  }
-  return url.slice(0, 80);
-}
+const BADGE_WIDTH = 10;
+const urlMark = Decoration.mark({ class: 'tb-url-text' });
+const GAP = 3;
 
 function build(doc: Text, ctx: DecorationContext): DecorationSet {
-  const builder = new RangeSetBuilder<Decoration>();
+  const ranges: Range<Decoration>[] = [];
+  const builder = { add: (from: number, to: number, d: Decoration) => ranges.push(d.range(from, to)) };
   const errorsByLine = new Map<number, string>();
   for (const e of ctx.errors) if (!errorsByLine.has(e.line)) errorsByLine.set(e.line, e.message);
 
-  // Tabs whose URL appears on more than one line of the buffer.
+  // One pass to find duplicates and the width of the title column.
   const urlCount = new Map<string, number>();
   const keyOfLine = new Map<number, string>();
+  let titleColumn = 0;
   for (let i = 1; i <= doc.lines; i++) {
-    const m = /^\s*\/(\d+) /.exec(doc.line(i).text);
-    const url = m ? ctx.tabs.get(Number(m[1]))?.url : undefined;
+    const text = doc.line(i).text;
+    const pl = parseLine(text, i - 1);
+    if ('message' in pl || pl.kind !== 'tab') continue;
+    if (pl.url !== undefined) {
+      const indent = text.length - text.trimStart().length;
+      titleColumn = Math.max(titleColumn, Math.min(indent + pl.title.length, ctx.titleWidth));
+    }
+    const url = pl.url || (pl.id !== undefined ? ctx.tabs.get(pl.id)?.url : undefined);
     if (!url) continue;
     const key = duplicateKey(url);
     keyOfLine.set(i, key);
     urlCount.set(key, (urlCount.get(key) ?? 0) + 1);
   }
+  const anyDup = [...urlCount.values()].some((n) => n > 1);
 
   for (let i = 1; i <= doc.lines; i++) {
     const line = doc.line(i);
     const prefix = prefixRange(line.text, line.from);
-    const isHeader = line.text.replace(PREFIX, '').trimStart().startsWith('##');
+    const pl = parseLine(line.text, i - 1);
+    const isHeader = !('message' in pl) && pl.kind === 'header';
+    const tabLine = !('message' in pl) && pl.kind === 'tab' ? pl : undefined;
     const error = errorsByLine.get(i - 1);
     const isNew = !prefix && line.text.trim() !== '';
 
-    const lineClass = [isHeader ? 'tb-header' : '', error ? 'tb-error' : '', isNew && !isHeader ? 'tb-new' : '']
+    let edited = false;
+    let note: [string, string] | undefined;
+    if (tabLine && tabLine.id !== undefined && !error) {
+      const read = readTabLine(tabLine, ctx.titles.get(tabLine.id) ?? '', ctx.urls.get(tabLine.id));
+      if ('message' in read) note = [read.message, 'tb-warn-note'];
+      else {
+        edited = read.url !== undefined;
+        if (read.titleEdited) note = ['title edits are ignored', 'tb-warn-note'];
+      }
+    }
+
+    const lineClass = [
+      isHeader ? 'tb-header' : '',
+      error ? 'tb-error' : '',
+      isNew && !isHeader ? 'tb-new' : '',
+      edited ? 'tb-edited' : '',
+    ]
       .filter(Boolean)
       .join(' ');
     if (lineClass) builder.add(line.from, line.from, Decoration.line({ class: lineClass }));
+    if (edited) {
+      builder.add(line.from, line.from, Decoration.widget({ widget: new NoteWidget('~', 'tb-sign'), side: -2 }));
+    }
 
     if (prefix) {
       let widget: WidgetType | undefined;
@@ -171,23 +221,28 @@ function build(doc: Text, ctx: DecorationContext): DecorationSet {
       builder.add(at, at, Decoration.widget({ widget: new GroupDotWidget(color), side: -1 }));
     }
 
+    const copies = urlCount.get(keyOfLine.get(i) ?? '') ?? 0;
+    const badge = copies > 1 ? `dup ×${copies}` : '';
+    const sep = tabLine?.url !== undefined ? line.text.lastIndexOf(URL_SEP) : -1;
+    if (tabLine && sep !== -1) {
+      const indent = line.text.length - line.text.trimStart().length;
+      const pad = Math.max(titleColumn - indent - tabLine.title.length, 0) + GAP + (anyDup ? BADGE_WIDTH : 0);
+      builder.add(line.from + sep, line.from + sep + 1, Decoration.replace({ widget: new SeparatorWidget(pad, badge) }));
+      if (sep + 1 < line.text.length) builder.add(line.from + sep + 1, line.to, urlMark);
+    } else if (badge) {
+      builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(badge, 'tb-dup tb-dup-end'), side: 1 }));
+    }
+
     if (error) {
-      builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(error, 'tb-error-note'), side: 1 }));
-    } else if (prefix && !prefix.group) {
-      const t = ctx.tabs.get(prefix.id);
-      let note = prefix.id === ctx.selfTabId ? 'this page' : t ? shortUrl(t.url) : '';
-      if (t && note === line.text.slice(prefix.to - line.from).trim()) note = '';
-      if (note) builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(note, 'tb-url'), side: 1 }));
-      const copies = urlCount.get(keyOfLine.get(i) ?? '') ?? 0;
-      if (copies > 1) {
-        builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(`dup ×${copies}`, 'tb-dup'), side: 2 }));
-      }
+      builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(error, 'tb-error-note'), side: 2 }));
+    } else if (note) {
+      builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(note[0], note[1]), side: 2 }));
     } else if (isNew) {
-      const note = isHeader ? 'new group' : 'new tab';
-      builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(note, 'tb-url tb-new-note'), side: 1 }));
+      const text = isHeader ? 'new group' : 'new tab';
+      builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(text, 'tb-url tb-new-note'), side: 2 }));
     }
   }
-  return builder.finish();
+  return Decoration.set(ranges, true);
 }
 
 const decorations = ViewPlugin.fromClass(
@@ -208,17 +263,33 @@ const decorations = ViewPlugin.fromClass(
   },
 );
 
+/** Start of the last word on a line, outside its hidden prefix; Vim's `b` lands there. */
+function lastWordStart(state: EditorState, lineNumber: number): number {
+  const line = state.doc.line(lineNumber);
+  const prefix = prefixRange(line.text, line.from);
+  const min = prefix ? prefix.to - line.from : 0;
+  let at = min;
+  for (const m of line.text.matchAll(/\w+|[^\w\s]+/g)) if (m.index >= min) at = m.index;
+  return line.from + at;
+}
+
 /**
- * Keep the cursor out of the hidden id prefix, as oil.nvim does. This runs after the
- * update instead of as a transaction filter so that Vim's own edits stay untouched.
+ * Keep the cursor out of the hidden id prefix, as oil.nvim does. A jump back into the
+ * prefix (`b`, `B`, `ge`) continues to the previous line, as it would without the prefix;
+ * a one-character step (`h`, `0`) stops after it. This runs after the update instead of
+ * as a transaction filter so that Vim's own edits stay untouched.
  */
-function clampedSelection(state: EditorState): EditorSelection | undefined {
+function clampedSelection(state: EditorState, before?: EditorSelection): EditorSelection | undefined {
   let changed = false;
-  const ranges = state.selection.ranges.map((r) => {
+  const ranges = state.selection.ranges.map((r, i) => {
     const line = state.doc.lineAt(r.head);
     const prefix = prefixRange(line.text, line.from);
     if (!prefix || r.head >= prefix.to) return r;
     changed = true;
+    const old = before?.ranges[i]?.head;
+    if (r.empty && old === prefix.to && prefix.to - r.head > 1 && r.head > prefix.from && line.number > 1) {
+      return EditorSelection.cursor(lastWordStart(state, line.number - 1));
+    }
     // Vim's normal-mode cursor may be a one-character range; real selections keep their anchor.
     if (r.empty || (r.anchor >= line.from && r.anchor <= prefix.to)) return EditorSelection.cursor(prefix.to);
     return EditorSelection.range(r.anchor, prefix.to);
@@ -228,12 +299,46 @@ function clampedSelection(state: EditorState): EditorSelection | undefined {
 
 const clampCursor = EditorView.updateListener.of((u) => {
   if (!u.selectionSet || !clampedSelection(u.state)) return;
+  const before = u.startState.selection;
   queueMicrotask(() => {
-    const selection = clampedSelection(u.view.state);
+    const selection = clampedSelection(u.view.state, before);
     if (selection) u.view.dispatch({ selection });
   });
 });
 
-export function bufferExtensions(): Extension {
-  return [contextField, decorations, clampCursor];
+/**
+ * Refuse edits that cut into a hidden id: changing an id would point the line at another
+ * tab. Edits that take the whole id with the rest of the line (`dd`, `cc`, `:d`) are fine,
+ * as are undo and redo.
+ */
+function protectIds(onRefused: () => void): Extension {
+  return EditorState.transactionFilter.of((tr) => {
+    if (!tr.docChanged || tr.isUserEvent('undo') || tr.isUserEvent('redo')) return tr;
+    const doc = tr.startState.doc;
+    let refused = false;
+    tr.changes.iterChanges((from, to, _fromB, _toB, inserted) => {
+      if (refused) return;
+      const text = inserted.toString();
+      const first = doc.lineAt(from).number;
+      const last = doc.lineAt(to).number;
+      for (let n = first; n <= last && !refused; n++) {
+        const line = doc.line(n);
+        const prefix = prefixRange(line.text, line.from);
+        if (!prefix) continue;
+        const touches = from < prefix.to && to > prefix.from;
+        const inside = from > prefix.from && from < prefix.to;
+        const wholeLine = from <= prefix.from && to >= line.to;
+        // Text typed right before the id would hide it, unless it is indentation or whole lines.
+        const before = from >= line.from && from <= prefix.from && to === from && text !== '' && !/^\s*$|\n$/.test(text);
+        if (((touches || inside) && !wholeLine) || before) refused = true;
+      }
+    });
+    if (!refused) return tr;
+    queueMicrotask(onRefused);
+    return [];
+  });
+}
+
+export function bufferExtensions(onRefused: () => void): Extension {
+  return [contextField, decorations, clampCursor, protectIds(onRefused)];
 }

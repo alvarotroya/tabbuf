@@ -1,3 +1,4 @@
+import { URL_SEP } from './render';
 import { GROUP_COLORS, type GroupColor, type LineError } from './types';
 
 export type ParsedLine =
@@ -17,7 +18,12 @@ export type ParsedLine =
       indented: boolean;
       /** Tab id from the hidden prefix; undefined for a line typed by the user. */
       id?: number;
+      /** The whole text after the id, trimmed. */
       text: string;
+      /** The text before the last tab character, or the whole text when there is none. */
+      title: string;
+      /** The text after the last tab character; undefined when the line has none. */
+      url?: string;
     };
 
 /** Matches the hidden id prefix: `/123 ` for tabs, `/g45 ` for groups. */
@@ -40,7 +46,14 @@ export function parseLine(raw: string, line: number): ParsedLine | LineError {
     return parseHeader(text.slice(2).trim(), line, id);
   }
 
-  return { kind: 'tab', line, indented: indent.length > 0, id, text };
+  return { kind: 'tab', line, indented: indent.length > 0, id, text, ...splitUrl(m[4] ?? '') };
+}
+
+/** Split a tab line's text into title and URL at the last tab character. */
+export function splitUrl(text: string): { title: string; url?: string } {
+  const at = text.lastIndexOf(URL_SEP);
+  if (at === -1) return { title: text.trim() };
+  return { title: text.slice(0, at).trim(), url: text.slice(at + 1).trim() };
 }
 
 function parseHeader(rest: string, line: number, id: number | undefined): ParsedLine | LineError {
