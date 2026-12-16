@@ -12,4 +12,4 @@
 - [ ] Tests cover the change (a bug fix has a test that fails without it)
 - [ ] `src/core/` still does not call `chrome.*` (`pnpm lint` checks this)
 - [ ] README, `docs/design.md` and the in-app help are updated if behaviour changed
-- [ ] Commit messages follow Conventional Commits; they become the release notes in CHANGELOG.md
+- [ ] The PR title follows Conventional Commits; it becomes the squashed commit and the release notes in CHANGELOG.md
