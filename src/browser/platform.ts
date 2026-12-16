@@ -9,10 +9,11 @@ export const BROWSER_NAME = FIREFOX ? 'Firefox' : 'Chrome';
 
 /**
  * The icon for a page. Chrome serves any page's favicon from its own cache. Firefox has no
- * such service, so only a tab's own `favIconUrl` is used. Undefined when there is none.
+ * such service, but reports an open tab's icon as a `data:` URL. Other addresses are left
+ * out: loading them would contact the site. Undefined when there is no icon.
  */
 export function faviconUrl(pageUrl: string, tabFavicon?: string): string | undefined {
-  if (FIREFOX) return tabFavicon && /^(https?|data):/.test(tabFavicon) ? tabFavicon : undefined;
+  if (FIREFOX) return tabFavicon?.startsWith('data:image/') ? tabFavicon : undefined;
   const url = new URL(chrome.runtime.getURL('/_favicon/'));
   url.searchParams.set('pageUrl', pageUrl || 'about:blank');
   url.searchParams.set('size', '16');
