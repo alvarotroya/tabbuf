@@ -87,7 +87,7 @@ async function launch(videoDir?: string): Promise<{ context: BrowserContext; sw:
   await context.route(/^https:\/\//, (route) => route.fulfill({ contentType: 'text/html', body: fakePage(route.request().url()) }));
   let [sw] = context.serviceWorkers();
   sw ??= await context.waitForEvent('serviceworker');
-  await sw.evaluate(() => chrome.storage.local.set({ settings: { seenHelp: true, theme: 'tokyonight' } }));
+  await sw.evaluate(() => chrome.storage.local.set({ settings: { seenHelp: true, theme: 'gruvbox' } }));
   return { context, sw };
 }
 
@@ -224,7 +224,7 @@ async function takeScreenshots() {
   await page.screenshot({ path: path.join(screenshots, '4-theme-titles-only.png') });
   await page.keyboard.type('gd', { delay: 20 });
 
-  await setTheme(sw, page, 'tokyonight');
+  await setTheme(sw, page, 'gruvbox');
   await page.keyboard.type('g?', { delay: 20 });
   await page.waitForTimeout(200);
   await page.screenshot({ path: path.join(screenshots, '5-help.png') });
@@ -281,14 +281,14 @@ async function socialPreview() {
   const image = readFileSync(path.join(screenshots, '1-tab-buffer.png')).toString('base64');
   await page.setContent(`<!doctype html>
     <style>
-      body { margin: 0; width: 1280px; height: 640px; background: #1a1b26; color: #c0caf5;
+      body { margin: 0; width: 1280px; height: 640px; background: #1d2021; color: #fbf1c7;
              font-family: ui-sans-serif, system-ui, sans-serif; display: flex; align-items: center; overflow: hidden }
       .text { width: 470px; padding: 0 0 0 72px; flex: none }
-      h1 { font-size: 76px; margin: 0 0 20px; color: #fff; letter-spacing: -1px }
-      p { font-size: 30px; line-height: 1.35; margin: 0; color: #a9b1d6 }
-      code { font-family: ui-monospace, monospace; color: #7aa2f7 }
-      .shot { width: 700px; height: 360px; margin-left: 24px; overflow: hidden; border-radius: 10px; border: 1px solid #3b4261;
-              box-shadow: 0 10px 40px rgba(0,0,0,.5); background: #1a1b26 }
+      h1 { font-size: 76px; margin: 0 0 20px; color: #fbf1c7; letter-spacing: -1px }
+      p { font-size: 30px; line-height: 1.35; margin: 0; color: #d5c4a1 }
+      code { font-family: ui-monospace, monospace; color: #fabd2f }
+      .shot { width: 700px; height: 360px; margin-left: 24px; overflow: hidden; border-radius: 10px; border: 1px solid #504945;
+              box-shadow: 0 10px 40px rgba(0,0,0,.5); background: #282828 }
       .shot img { width: 1100px; margin: 4px 0 0 -110px; display: block }
     </style>
     <div class="text"><h1>Tabspoon</h1><p>Edit your browser tabs as a text buffer with Vim keys. <code>:w</code> applies.</p></div>
