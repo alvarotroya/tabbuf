@@ -4,6 +4,10 @@
   "description": "Edit your browser tabs like a text buffer, with Vim keys.",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.10.1",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
   "scripts": {
     "dev": "wxt",
     "build": "wxt build",
