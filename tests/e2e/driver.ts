@@ -64,6 +64,12 @@ function bufferLines(): string[] {
   });
 }
 
+/** The buffer is rendered and has focus, so typed keys reach Vim. */
+function editorReady(): boolean {
+  const content = document.querySelector('.cm-content');
+  return !!content && content.textContent !== '' && document.activeElement === content;
+}
+
 function visibleText(selector: string): string {
   const el = document.querySelector(selector);
   return el?.checkVisibility() ? (el.textContent ?? '') : '';
@@ -100,7 +106,7 @@ export async function chromiumDriver(site: string, build: Build): Promise<Driver
     async openManager() {
       page = await context.newPage();
       await page.goto(`chrome-extension://${extensionId}/manager.html`);
-      await page.waitForFunction(() => document.querySelector('.cm-content')?.textContent !== '');
+      await page.waitForFunction(editorReady);
     },
     async keys(input) {
       for (const part of input.split(KEY_PARTS).filter(Boolean)) {
@@ -200,7 +206,7 @@ export async function firefoxDriver(site: string, build: Build): Promise<Driver>
         );
         editor = await findHandle(browser, (url) => url.includes('/manager.html'));
         await browser.switchToWindow(editor);
-        await browser.waitUntil(() => browser.execute(() => document.querySelector('.cm-content')?.textContent !== ''));
+        await browser.waitUntil(() => browser.execute(editorReady));
       },
       async keys(input) {
         const b = await inEditor();
