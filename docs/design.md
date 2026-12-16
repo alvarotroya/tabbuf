@@ -148,22 +148,62 @@ If every line is deleted, the dialog warns that the window closes.
 
 ## Architecture
 
+The code has four layers. Each may import from the layers above it, never from the ones below.
+
 ```
-src/core/       pure TypeScript, unit tested, no browser APIs
-  render.ts     window state -> buffer text
-  parse.ts      buffer text -> lines with IDs, indentation, headers, errors
-  plan.ts       (rendered state, parsed buffer) -> list of actions or errors
-  bookmarks.ts  the bookmark buffer: render, plan, journal entries, export, rewrites
-src/browser/    Chrome API calls
-  state.ts      read a window's tabs and groups
-  apply.ts      carry out a plan
-  bookmarks.ts  read the bookmark tree, apply a bookmark plan, keep the journal
-entrypoints/
-  background.ts       shortcut, toolbar icon, popup window management
-  manager/            the editor page (CodeMirror 6 + @replit/codemirror-vim)
-    bookmarkBuffer.ts the second buffer behind :e bookmarks
-    folding.ts        indentation folds and za/zo/zc/zR/zM
+core → browser → editor → entrypoints
 ```
+
+```
+src/core/            pure TypeScript, unit tested, no browser APIs (enforced by Biome)
+  types.ts           window, tab and group state; line errors
+  render.ts          window state -> buffer text
+  parse.ts           buffer text -> lines with IDs, indentation, headers, errors
+  plan.ts            (rendered state, parsed buffer) -> list of actions or errors
+  transforms.ts      buffer rewrites: :sort, :groupby, :dedup, :cleanurls, :m, :t, view switch
+  bookmarks/         the same for the bookmark buffer
+    types.ts         tree nodes, rendered buffer
+    tree.ts          find nodes and folders, folder paths
+    render.ts        tree -> buffer text
+    parse.ts         buffer line -> node line; read an edited line
+    plan.ts          (rendered tree, buffer) -> bookmark API calls or errors
+    journal.ts       save removed subtrees, turn them back into lines (:undowrite)
+    export.ts        bookmarks HTML file (:export)
+    transforms.ts    :sort, :dedup, :cleanurls in the bookmark buffer
+src/browser/         Chrome API calls
+  state.ts           read a window's tabs and groups
+  apply.ts           carry out a plan
+  bookmarks.ts       read the bookmark tree, apply a bookmark plan, keep the journal
+  popup.ts           the popup's window ID in session storage
+src/editor/          the editor page: CodeMirror 6 + @replit/codemirror-vim
+  state.ts           EditorApp: all state the page changes, passed to every function
+  start.ts           startup: settings, window, Vim commands, listeners
+  setup.ts           the CodeMirror extensions both buffers share
+  vim.ts             wire Vim to a state; swapState for buffer switches and reloads
+  status.ts          status line
+  dialogs.ts         message line, confirmation and help dialogs
+  cursor.ts          cursor positions across re-renders; rewrite as one undo step
+  buffers.ts         switch between the tab and bookmark buffers
+  write.ts           :w and :wa for the tab buffer: plan, confirm, apply
+  close.ts           q, Enter on a line, and moving the popup to another window
+  exCommands.ts      Ex commands, options and key mappings
+  commandLine.ts     completion on the : line
+  watch.ts           re-render or mark stale when the window changes
+  complete.ts        what to complete (pure)
+  ui.ts              dialog keys, change lists, messages (pure)
+  folding.ts         indentation folds and za/zo/zc/zR/zM
+  undoGroups.ts      one insert, one undo step
+  tabs/              tab buffer: model (modified, view, stats), buffer (reload, views), decorations
+  bookmarks/         bookmark buffer: buffer (the second buffer behind :e bookmarks), decorations
+src/settings.ts      settings in chrome.storage.local
+src/themes.ts        themes
+entrypoints/         page HTML, CSS and startup code
+  background.ts      shortcut, toolbar icon, popup window management
+  manager/           editor page HTML and CSS; main.ts calls startEditor()
+  options/           settings page
+```
+
+`src/core` may not import `src/browser`, `src/editor`, `src/settings`, CodeMirror or WXT, and may not use the `chrome` global; `pnpm lint` fails if it does. Biome also rejects import cycles anywhere.
 
 Permissions: `tabs`, `tabGroups`, `favicon`, `storage` (settings, the bookmark journal, and the popup's window ID in session storage). `bookmarks` is optional and requested on the first `:e bookmarks`, so installing shows no bookmark warning. No host permissions, no content scripts, no network access.
 
@@ -180,8 +220,8 @@ Permissions: `tabs`, `tabGroups`, `favicon`, `storage` (settings, the bookmark j
 
 ## Testing
 
-- Unit tests (Vitest) for render, parse, plan and the buffer rewrites; for the dialogs, messages and title column (`entrypoints/manager/ui.ts`); and, in jsdom, for the editor itself: Vim keys on URLs, hidden-ID protection, cursor clamping and decorations.
+- Unit tests (Vitest) for render, parse, plan and the buffer rewrites; for the dialogs, messages and title column (`src/editor/ui.ts`); and, in jsdom, for the editor itself: Vim keys on URLs, hidden-ID protection, cursor clamping and decorations.
 - `@replit/codemirror-vim-core` is patched (`patches/`): its `iW`/`aW` looked for a word character first, so a WORD ending in a symbol, like most URLs, jumped to the next line; it read `:m0` as a command named `m0`, where Vim command names are letters only; and linewise operators (`dd`, `yy`, `>>`, `V`), puts (`p`, `]p`) and `o` ignored closed folds. The editor sets `cm.foldedEnd`, which the patched code uses to extend a line to the end of its fold, and `cm.openLineIndent`, which gives `o` and `O` the new line's indentation: one level deeper after an open folder or group header.
-- `entrypoints/manager/undoGroups.ts` makes one insert one undo step, and a change (`cw`) one step with what it deleted. CodeMirror's history starts a new step after any cursor move, and the Vim library moves the cursor between deleting and inserting.
-- Every editor state swap (buffer switch, reload) goes through `swapState` in `main.ts`: it closes Vim's `:` panel, drops the old adapter's jump positions, and wires Vim to the new adapter. Without it, a parked buffer with an open panel crashed the panel, and jumps pointed into the other buffer.
+- `src/editor/undoGroups.ts` makes one insert one undo step, and a change (`cw`) one step with what it deleted. CodeMirror's history starts a new step after any cursor move, and the Vim library moves the cursor between deleting and inserting.
+- Every editor state swap (buffer switch, reload) goes through `swapState` in `src/editor/vim.ts`: it closes Vim's `:` panel, drops the old adapter's jump positions, and wires Vim to the new adapter. Without it, a parked buffer with an open panel crashed the panel, and jumps pointed into the other buffer.
 - End-to-end tests (Playwright with Chromium and the built extension loaded): open tabs, drive the editor with Vim keys, write, and check the real tab state.

@@ -171,11 +171,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how to add tests and send a change.
 
 ## Architecture
 
-The code has three layers:
+The code has four layers, each importing only from the ones before it:
 
-- `src/core/`: pure TypeScript that turns a window's tabs (or the bookmark tree) into buffer text, parses edited text, and computes the list of actions to apply. It does not call browser APIs, so it is unit tested without a browser.
+- `src/core/`: pure TypeScript that turns a window's tabs (or the bookmark tree) into buffer text, parses edited text, and computes the list of actions to apply. It does not call browser APIs, so it is unit tested without a browser. A lint rule keeps it that way.
 - `src/browser/`: reads tabs, groups and bookmarks through the `chrome.*` APIs and carries out a plan.
-- `entrypoints/`: the background script (shortcut, toolbar icon, popup window) and the editor and settings pages, built on CodeMirror 6 and `@replit/codemirror-vim`. A small patch to the Vim library (in `patches/`) makes linewise operators aware of folds and fixes `iW` on URLs and `:m0`.
+- `src/editor/`: the editor page, built on CodeMirror 6 and `@replit/codemirror-vim`: the tab and bookmark buffers, Ex commands, dialogs and the write flow. A small patch to the Vim library (in `patches/`) makes linewise operators aware of folds and fixes `iW` on URLs and `:m0`.
+- `entrypoints/`: the background script (shortcut, toolbar icon, popup window), the settings page, and the editor page's HTML, which starts `src/editor`.
 
 The full design, including the buffer format and what each edit does on `:w`, is in [docs/design.md](docs/design.md).
 
