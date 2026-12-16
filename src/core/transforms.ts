@@ -201,8 +201,8 @@ export function dedupLines(
   for (const members of groups.values()) {
     if (members.length < 2) continue;
     const rank = (i: number) => {
-      const tab = lookup(split(lines[i]!).id!)!;
-      return tab.pinned ? 0 : tab.active ? 1 : 2;
+      const tab = lookup(split(lines[i]!).id!);
+      return tab?.pinned ? 0 : tab?.active ? 1 : 2;
     };
     const keep = [...members].sort((a, b) => rank(a) - rank(b) || a - b)[0]!;
     members.forEach((i) => i !== keep && drop.add(i));
@@ -283,10 +283,20 @@ export function cleanUrl(url: string): string | undefined {
   } catch {
     return undefined;
   }
-  const names = [...u.searchParams.keys()].filter((k) => TRACKING.test(k));
-  if (names.length === 0) return undefined;
-  for (const k of names) u.searchParams.delete(k);
+  // Filter the raw query, so the parameters that stay keep their exact encoding.
+  const params = u.search.slice(1).split('&');
+  const keep = params.filter((p) => !TRACKING.test(decodeName(p.split('=')[0]!)));
+  if (u.search === '' || keep.length === params.length) return undefined;
+  u.search = keep.join('&');
   return u.href;
+}
+
+function decodeName(name: string): string {
+  try {
+    return decodeURIComponent(name.replace(/\+/g, ' '));
+  } catch {
+    return name;
+  }
 }
 
 /**

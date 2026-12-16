@@ -7,7 +7,7 @@ import { alternate, switchTo } from './buffers';
 import { close, goToTab } from './close';
 import { rewrite } from './cursor';
 import { showHelp, showMessage } from './dialogs';
-import { foldCommands } from './folding';
+import { foldCommands, foldedEnd } from './folding';
 import { setNumbers } from './setup';
 import type { EditorApp } from './state';
 import { updateBar } from './status';
@@ -110,7 +110,8 @@ export function defineVimCommands(app: EditorApp) {
   const moveOrCopy = (copy: boolean) => (cm: { getCursor(): { line: number } }, p: { line?: number; lineEnd?: number; argString?: string }) => {
     const count = app.view.state.doc.lines;
     const from = p.line ?? cm.getCursor().line;
-    const to = p.lineEnd ?? from;
+    // A closed fold moves as a whole, as in Vim.
+    const to = foldedEnd(app.view.state, p.lineEnd ?? from);
     const address = parseAddress(p.argString ?? '', cm.getCursor().line, count);
     if (address === undefined) return showMessage(app, `E14: Invalid address. Usage: :${copy ? 't' : 'm'} 0 | N | . | $ | +N | -N`, 'error');
     rewrite(app, (lines) => {

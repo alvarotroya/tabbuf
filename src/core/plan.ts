@@ -143,7 +143,10 @@ export function plan(
         if (to) navigate.push({ tabId: pl.id, url: to });
       }
     } else {
-      const typed = pl.url ?? (pl.bookmarkId !== undefined && !normalizeUrl(pl.text) ? (rendered.bookmarkUrl?.(pl.bookmarkId) ?? pl.text) : pl.text);
+      // A bookmark line without a typed URL (one with a scheme) opens the bookmark's URL,
+      // even when its title looks like a domain.
+      const typedUrl = pl.bookmarkId === undefined || pl.text.includes('://');
+      const typed = pl.url ?? (typedUrl ? pl.text : (rendered.bookmarkUrl?.(pl.bookmarkId!) ?? pl.text));
       const url = normalizeUrl(typed);
       if (!url) {
         errors.push({ line: pl.line, message: typed ? `"${typed}" is not a URL` : 'A new tab line needs a URL' });

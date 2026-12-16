@@ -31,7 +31,8 @@ export function saveNode(node: BookmarkNode): SavedNode {
 export function restoreLines(node: SavedNode, depth: number): string[] {
   const indent = INDENT.repeat(depth);
   if (node.separator) return [];
-  if (node.url !== undefined) return [indent + node.title + URL_SEP + node.url];
+  // An untitled bookmark is just its URL: a line starting with a tab would read as indented.
+  if (node.url !== undefined) return [indent + (node.title ? node.title + URL_SEP : '') + node.url];
   return [indent + `${node.title}/`, ...(node.children ?? []).flatMap((c) => restoreLines(c, depth + 1))];
 }
 

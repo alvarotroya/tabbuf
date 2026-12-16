@@ -116,3 +116,24 @@ test('two quick opens create one popup', async ({ sw, openTab }) => {
   const popups = await sw.evaluate(async () => (await chrome.windows.getAll({ windowTypes: ['popup'] })).length);
   expect(popups).toBe(1);
 });
+
+test('closing every tab from the editor tab leaves an empty, unmodified buffer', async ({ sw, openTab, openManager }) => {
+  await openTab('Alpha');
+  await openTab('Beta');
+  const page = await openManager();
+  await keys(page, 'ggdG:w<CR>');
+  await page.keyboard.press('y');
+  await expect(page.locator('#message')).toContainText('Applied');
+  await expect(page.locator('.tb-name')).toHaveText('tabspoon');
+  expect(await layout(sw)).toEqual([]);
+});
+
+test(':m moves a closed group with all its tabs', async ({ sw, openTab, openManager }) => {
+  for (const t of ['Alpha', 'Beta', 'Gamma']) await openTab(t);
+  await group(sw, ['Beta', 'Gamma'], 'Work');
+  const page = await openManager();
+  await keys(page, 'gg/Work<CR>za:m 0<CR>:w<CR>');
+  await page.keyboard.press('y');
+  await expect(page.locator('#message')).toContainText('Applied');
+  expect(await layout(sw)).toEqual(['[Work] Beta', '[Work] Gamma', 'Alpha']);
+});
