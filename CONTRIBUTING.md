@@ -1,0 +1,109 @@
+# Contributing to tabbuf
+
+Thanks for helping. This guide covers setup, how the code is organised, tests, and how to send a change.
+
+By taking part you agree to follow the [code of conduct](CODE_OF_CONDUCT.md). Report security problems privately as described in [SECURITY.md](SECURITY.md), not in an issue.
+
+## Before you start
+
+For a bug fix, open a pull request directly or open an issue first if the fix is not obvious. For a new feature or a change in behaviour, open an issue first so we can agree on it before you spend time on code. The goals and non-goals are in [docs/design.md](docs/design.md).
+
+## Setup
+
+You need Node.js (the version in [.nvmrc](.nvmrc), or any version allowed by `engines` in `package.json`) and pnpm. With Corepack, the pnpm version in `packageManager` is used automatically:
+
+```bash
+corepack enable
+pnpm install
+```
+
+`pnpm install` also runs `wxt prepare`, which writes the generated types in `.wxt/`. If the type check complains about `defineBackground` or `import.meta.env`, run `pnpm exec wxt prepare`.
+
+Then:
+
+```bash
+pnpm dev     # Chrome with the extension loaded and live reload
+pnpm build   # production build in .output/chrome-mv3
+```
+
+To load a build by hand, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select `.output/chrome-mv3`.
+
+## Checks
+
+Run these before opening a pull request. CI runs all of them.
+
+| Command | What it checks |
+|---|---|
+| `pnpm typecheck` | TypeScript, in strict mode with `noUncheckedIndexedAccess` |
+| `pnpm lint` | Biome lint. The formatter is off; keep the style of the surrounding code |
+| `pnpm test` | Unit tests (Vitest, jsdom) |
+| `pnpm test:e2e` | End-to-end tests (Playwright, Chromium) |
+
+Before the first end-to-end run, install the browser:
+
+```bash
+pnpm exec playwright install chromium
+```
+
+`pnpm test:e2e` builds a test variant of the extension into `.output-e2e/` and loads it into Chromium. The test build asks for the `bookmarks` permission at install time, because tests cannot answer a permission prompt, and exposes `openManager` on the background script so tests can do what the shortcut does. Set `HEADED=1` to watch the browser. To run one file or test:
+
+```bash
+pnpm exec playwright test tests/e2e/bookmarks.spec.ts -g "undowrite"
+```
+
+## How the code is organised
+
+The full architecture is in [docs/design.md](docs/design.md#architecture). In short there are three layers:
+
+| Layer | Folder | May use |
+|---|---|---|
+| Core | `src/core/` | Plain TypeScript only |
+| Browser | `src/browser/` | `chrome.*` APIs and core |
+| UI | `entrypoints/` | Everything: CodeMirror, the DOM, browser and core |
+
+The rule that matters most: **code in `src/core/` must not call `chrome.*` or touch the DOM.** Rendering a window into text, parsing the buffer and computing the plan of actions are pure functions there, so they can be unit tested without a browser. If core needs data from the browser, define the shape in `src/core/types.ts` (or next to the code, as `src/core/bookmarks.ts` does), read it in `src/browser/`, and pass it in.
+
+## Adding a test
+
+- **Core logic** (render, parse, plan, buffer rewrites): add a case to the matching file in `tests/unit/`, for example `core.test.ts`, `transforms.test.ts` or `bookmarks.test.ts`. These tests build a window or bookmark tree as plain objects and check the buffer text or the plan.
+- **Editor behaviour** (Vim keys, hidden IDs, decorations): `tests/unit/editor.test.ts` runs the real editor in jsdom.
+- **Anything that changes real tabs or bookmarks**: add a Playwright test in `tests/e2e/`. Use the fixtures in `tests/e2e/fixtures.ts`: `openTab` opens a local test page with a given title, `openManager` opens the editor, `keys` types Vim keys (with `<CR>`, `<Esc>` and similar), and `layout` and `tabs` read the browser's real state.
+
+A bug fix should come with a test that fails without the fix.
+
+## The patch on the Vim library
+
+`@replit/codemirror-vim` depends on `@replit/codemirror-vim-core`, which is patched with pnpm's `patchedDependencies` (see `pnpm-workspace.yaml` and `patches/`). The patch:
+
+- makes linewise operators (`dd`, `yy`, `>>`, `V`), puts (`p`, `]p`) and `o` treat a closed fold as one line, as Vim does, through a `cm.foldedEnd` hook that the editor sets;
+- lets the editor choose the indentation of a line opened with `o` or `O`, through `cm.openLineIndent`;
+- makes `iW` and `aW` work on a WORD that ends in a symbol, such as most URLs;
+- parses `:m0` as `:m` with address `0`, since Vim command names are letters only.
+
+[docs/design.md](docs/design.md#testing) has more detail. pnpm applies the patch on `pnpm install`. If you update `@replit/codemirror-vim`, check whether the patch still applies; if the version of `@replit/codemirror-vim-core` changes, the patch must be moved to the new version:
+
+```bash
+pnpm patch @replit/codemirror-vim-core@<version>
+# apply the changes in the folder pnpm prints, then:
+pnpm patch-commit <folder>
+```
+
+Then run both test suites. If a change could go upstream, mention it in the pull request.
+
+## Commits
+
+Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
+
+```
+<type>(<optional scope>): <summary in the imperative>
+```
+
+Common types are `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `ci` and `chore`. Keep each commit to one logical change. Add an entry under **Unreleased** in [CHANGELOG.md](CHANGELOG.md) for changes that users notice.
+
+## Pull requests
+
+1. Fork the repository and create a branch from `main`.
+2. Make the change, with tests, and run the checks above.
+3. Open a pull request against `main` and fill in the template. Link the issue it closes.
+4. CI must pass. A maintainer reviews the change; reply to comments by pushing new commits rather than force-pushing, so the review history stays readable.
+5. The pull request is merged once it is approved and green.

@@ -4,6 +4,8 @@ const e2e = process.env.VITE_E2E === '1';
 
 export default defineConfig({
   srcDir: '.',
+  // A separate folder, so the test build never ends up in a store zip or a loaded unpacked build.
+  outDir: e2e ? '.output-e2e' : '.output',
   manifest: {
     name: 'tabbuf',
     description: 'Edit your tabs as a text buffer with Vim keys, then write to apply.',

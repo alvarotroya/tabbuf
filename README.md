@@ -1,5 +1,11 @@
 # tabbuf
 
+<!--
+Store badges, once published:
+[![Chrome Web Store](https://img.shields.io/chrome-web-store/v/<extension-id>)](https://chromewebstore.google.com/detail/<extension-id>)
+[![Firefox Add-ons](https://img.shields.io/amo/v/<addon-slug>)](https://addons.mozilla.org/firefox/addon/<addon-slug>/)
+-->
+
 Edit your browser tabs as a text buffer with Vim keys, then write the buffer to apply the changes, as oil.nvim does for directories.
 
 ```
@@ -12,14 +18,16 @@ Release notes
 
 Delete a line to close a tab, move lines to reorder, indent under a `## header` to group, edit a header to rename or recolour a group, add a URL line to open a tab. Nothing happens until `:w`, which lists the changes and asks for confirmation.
 
-## Install for development
+## Install from source
+
+tabbuf is not yet in the Chrome Web Store. To build and load it yourself you need Node.js and pnpm (see [Development](#development)):
 
 ```bash
 pnpm install
 pnpm build
 ```
 
-Then open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select `.output/chrome-mv3`. For live reloading while you work, run `pnpm dev`.
+Then open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select `.output/chrome-mv3`.
 
 ## Open it
 
@@ -34,7 +42,7 @@ By default the editor opens as a tab at the end of the current window, with the 
 Open the settings with `:options` or from `chrome://extensions`. They have:
 
 - tab or popup mode;
-- themes: system light/dark, light, dark, Gruvbox dark, Nord, Catppuccin Mocha, Solarized light;
+- themes: system light/dark, Light, Dark, Tokyo Night, Tokyo Night Day, Catppuccin Mocha, Catppuccin Latte, Kanagawa Wave, Rosé Pine, Rosé Pine Dawn, Gruvbox Dark, Gruvbox Light, One Dark, Everforest Dark, Nightfox, Dracula, Nord, Solarized Dark, Solarized Light;
 - custom CSS, applied after the theme. Every colour and size is a CSS variable you can override, for example:
 
 ```css
@@ -135,12 +143,46 @@ Loading a new URL replaces the page in that tab; unsaved form input on it is los
 
 ## Development
 
+You need Node.js (see [.nvmrc](.nvmrc) and `engines` in `package.json`) and pnpm. With Corepack, the pnpm version in `packageManager` is used automatically.
+
+```bash
+corepack enable
+pnpm install
+pnpm dev
+```
+
 | Command | What it does |
 |---|---|
 | `pnpm dev` | Run Chrome with the extension and live reload |
-| `pnpm test` | Unit tests: buffer model, rewrites, dialogs, and editor behaviour with real Vim keys (in jsdom) |
-| `pnpm test:e2e` | Build, then run end-to-end tests in Chromium with the extension loaded; `HEADED=1` shows the window |
+| `pnpm build` | Production build in `.output/chrome-mv3` |
 | `pnpm typecheck` | TypeScript check |
+| `pnpm lint` | Biome lint |
+| `pnpm test` | Unit tests: buffer model, rewrites, dialogs, and editor behaviour with real Vim keys (in jsdom) |
+| `pnpm test:e2e` | Build a test variant into `.output-e2e/`, then run end-to-end tests in Chromium with the extension loaded; `HEADED=1` shows the window |
 | `pnpm zip` | Build the zip for the Chrome Web Store |
 
-The design is in [docs/design.md](docs/design.md).
+The end-to-end tests need Playwright's Chromium, installed once with:
+
+```bash
+pnpm exec playwright install chromium
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to add tests and send a change.
+
+## Architecture
+
+The code has three layers:
+
+- `src/core/`: pure TypeScript that turns a window's tabs (or the bookmark tree) into buffer text, parses edited text, and computes the list of actions to apply. It does not call browser APIs, so it is unit tested without a browser.
+- `src/browser/`: reads tabs, groups and bookmarks through the `chrome.*` APIs and carries out a plan.
+- `entrypoints/`: the background script (shortcut, toolbar icon, popup window) and the editor and settings pages, built on CodeMirror 6 and `@replit/codemirror-vim`. A small patch to the Vim library (in `patches/`) makes linewise operators aware of folds and fixes `iW` on URLs and `:m0`.
+
+The full design, including the buffer format and what each edit does on `:w`, is in [docs/design.md](docs/design.md).
+
+## Privacy
+
+tabbuf makes no network requests and collects no data. Tabs, bookmarks and settings stay in your browser. See [PRIVACY.md](PRIVACY.md).
+
+## License
+
+[MIT](LICENSE)

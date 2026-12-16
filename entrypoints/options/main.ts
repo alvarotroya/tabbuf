@@ -34,7 +34,9 @@ const themes = document.getElementById('themes')!;
 
 function say(text: string) {
   status.textContent = text;
-  setTimeout(() => (status.textContent === text ? (status.textContent = '') : undefined), 2000);
+  setTimeout(() => {
+    if (status.textContent === text) status.textContent = '';
+  }, 2000);
 }
 
 function themeOption(id: string, label: string, current: ThemeId): HTMLLabelElement {
