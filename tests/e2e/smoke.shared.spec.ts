@@ -90,3 +90,18 @@ test('Firefox separators show as --- and stay in place on :sort', async ({ drive
   );
   expect(order).toEqual(['Apple', 'Zebra', '---', 'Mango']);
 });
+
+test(':e switches between the tab and bookmark buffers without an error', async ({ driver }) => {
+  await driver.seedTabs(['Alpha']);
+  await driver.openManager();
+  await driver.keys(':e bookmarks<CR>');
+  await expect.poll(() => driver.text('.tb-status .tb-name')).toBe('bookmarks');
+  await driver.keys(':e tabs<CR>');
+  await expect.poll(() => driver.text('.tb-status .tb-name')).toBe('tabspoon');
+  await new Promise((r) => setTimeout(r, 200));
+  expect(await driver.text('#message')).toBe('Tabs');
+  await driver.keys(':e #<CR>');
+  await expect.poll(() => driver.text('.tb-status .tb-name')).toBe('bookmarks');
+  await new Promise((r) => setTimeout(r, 200));
+  expect(await driver.text('#message')).not.toContain('Error');
+});
