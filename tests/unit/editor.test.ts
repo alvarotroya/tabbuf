@@ -12,7 +12,7 @@ import { NO_GROUP, type WindowState } from '../../src/core/types';
 (globalThis as any).chrome = { runtime: { getURL: (p: string) => `chrome-extension://test${p}` } };
 
 const { atomicOf, build, bufferExtensions, clampedSelection, protectIds, setContext } = await import(
-  '../../entrypoints/manager/decorations'
+  '../../src/editor/tabs/decorations'
 );
 
 beforeAll(() => {
@@ -288,7 +288,7 @@ const FOLDED_DOC = ['/b1 Bar/', '    /b2 Work/', '        /b3 Jira', '        /b
 
 /** An editor on FOLDED_DOC with Work/ folded and the cursor on it, wired as main.ts does. */
 async function foldedEditor(): Promise<EditorView> {
-  const { folding, foldedEnd, foldLines, openLineIndent } = await import('../../entrypoints/manager/folding');
+  const { folding, foldedEnd, foldLines, openLineIndent } = await import('../../src/editor/folding');
   const v = new EditorView({
     parent: document.body,
     state: EditorState.create({ doc: FOLDED_DOC, extensions: [vim({ status: false }), history(), folding(), indentUnit.of('    ')] }),
@@ -304,7 +304,7 @@ async function foldedEditor(): Promise<EditorView> {
 
 describe('closed folds', () => {
   it('dd, yy and >> take a closed fold as a whole', async () => {
-    const { foldedEnd } = await import('../../entrypoints/manager/folding');
+    const { foldedEnd } = await import('../../src/editor/folding');
     let v = await foldedEditor();
     expect(foldedEnd(v.state, 1)).toBe(3);
     keys(v, 'd', 'd');
@@ -341,7 +341,7 @@ describe('closed folds', () => {
 
   // Smaller issues from the manual test of 2026-12-16.
   it('zM closes nested folds too, so za on the top folder opens one level', async () => {
-    const { foldCommands, foldedLines } = await import('../../entrypoints/manager/folding');
+    const { foldCommands, foldedLines } = await import('../../src/editor/folding');
     const v = await foldedEditor();
     foldCommands.zR(v);
     cursorOn(v, 1, 4);
@@ -352,7 +352,7 @@ describe('closed folds', () => {
   });
 
   it('o on an open folder indents the new line one level', async () => {
-    const { foldCommands } = await import('../../entrypoints/manager/folding');
+    const { foldCommands } = await import('../../src/editor/folding');
     const v = await foldedEditor();
     foldCommands.zR(v);
     cursorOn(v, 2, 8);
@@ -402,7 +402,7 @@ describe('closed folds', () => {
 
 describe('undo steps in insert mode', () => {
   async function undoEditor(): Promise<EditorView> {
-    const { insertUndoGroups } = await import('../../entrypoints/manager/undoGroups');
+    const { insertUndoGroups } = await import('../../src/editor/undoGroups');
     const v = new EditorView({
       parent: document.body,
       state: EditorState.create({ doc: FOLDED_DOC, extensions: [vim({ status: false }), insertUndoGroups(), history(), indentUnit.of('    ')] }),

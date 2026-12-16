@@ -5,7 +5,7 @@
 
 import { isolateHistory } from '@codemirror/commands';
 import type { TransactionSpec } from '@codemirror/state';
-import type { Change, Plan } from '../../src/core/plan';
+import type { Change, Plan } from '../core/plan';
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 

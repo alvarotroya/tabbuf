@@ -1,34 +1,22 @@
 import { EditorSelection, type EditorState, type Extension } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { getCM } from '@replit/codemirror-vim';
-import { applyBookmarkPlan, readBookmarks, storageJournal, type BookmarksApi } from '../../src/browser/bookmarks';
-import {
-  BOOKMARK_PREFIX,
-  cleanBookmarkUrls,
-  dedupBookmarkLines,
-  exportHtml,
-  findFolder,
-  findNode,
-  isNewFolder,
-  parseBookmarkLine,
-  planBookmarks,
-  renderBookmarks,
-  restoreEntry,
-  sortBookmarkLines,
-  type BookmarkNode,
-  type BookmarkPlan,
-  type BookmarkSection,
-  type BookmarkSortKey,
-  type RenderedBookmarks,
-  type TabLookup,
-} from '../../src/core/bookmarks';
-import { normalizeUrl } from '../../src/core/parse';
-import { URL_SEP, viewOf, viewOptions, type View } from '../../src/core/render';
-import { cleanUrl, detectView, duplicateKey, switchView } from '../../src/core/transforms';
-import type { LineError } from '../../src/core/types';
-import { bookmarkContext, bookmarkExtensions, setBookmarkContext, type BookmarkContext } from './bookmarkDecorations';
-import { foldLines, foldedLines } from './folding';
-import { plural, type Section } from './ui';
+import { applyBookmarkPlan, readBookmarks, storageJournal, type BookmarksApi } from '../../browser/bookmarks';
+import { exportHtml } from '../../core/bookmarks/export';
+import { restoreEntry } from '../../core/bookmarks/journal';
+import { isNewFolder, parseBookmarkLine } from '../../core/bookmarks/parse';
+import { planBookmarks, type BookmarkPlan, type BookmarkSection } from '../../core/bookmarks/plan';
+import { BOOKMARK_PREFIX, renderBookmarks } from '../../core/bookmarks/render';
+import { cleanBookmarkUrls, dedupBookmarkLines, sortBookmarkLines, type BookmarkSortKey } from '../../core/bookmarks/transforms';
+import { findFolder, findNode } from '../../core/bookmarks/tree';
+import type { BookmarkNode, RenderedBookmarks, TabLookup } from '../../core/bookmarks/types';
+import { normalizeUrl } from '../../core/parse';
+import { URL_SEP, viewOf, viewOptions, type View } from '../../core/render';
+import { cleanUrl, detectView, duplicateKey, switchView } from '../../core/transforms';
+import type { LineError } from '../../core/types';
+import { bookmarkContext, bookmarkExtensions, setBookmarkContext, type BookmarkContext } from './decorations';
+import { foldLines, foldedLines } from '../folding';
+import { plural, type Section } from '../ui';
 
 /** What the editor page provides to the bookmark buffer. */
 export interface BookmarkEnv {

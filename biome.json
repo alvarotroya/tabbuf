@@ -13,7 +13,8 @@
         "useTemplate": "off"
       },
       "suspicious": {
-        "useIterableCallbackReturn": "off"
+        "useIterableCallbackReturn": "off",
+        "noImportCycles": "error"
       },
       "complexity": {
         "noImportantStyles": "off"
@@ -28,6 +29,39 @@
           "correctness": {
             "noEmptyPattern": "off",
             "noEmptyCharacterClassInRegex": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/core/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/browser", "**/browser/**", "**/editor", "**/editor/**", "**/settings", "**/themes", "**/entrypoints/**"],
+                    "message": "src/core is pure TypeScript and must not depend on browser APIs or the editor. Pass what it needs in as arguments."
+                  },
+                  {
+                    "group": ["wxt", "wxt/**", "@wxt-dev/**", "@codemirror/**", "@replit/**"],
+                    "message": "src/core is pure TypeScript and must not depend on browser APIs or the editor. Pass what it needs in as arguments."
+                  }
+                ]
+              }
+            },
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "chrome": "src/core must not call browser APIs; that belongs in src/browser.",
+                  "browser": "src/core must not call browser APIs; that belongs in src/browser."
+                }
+              }
+            }
           }
         }
       }

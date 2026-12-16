@@ -53,20 +53,27 @@ pnpm exec playwright test tests/e2e/bookmarks.spec.ts -g "undowrite"
 
 ## How the code is organised
 
-The full architecture is in [docs/design.md](docs/design.md#architecture). In short there are three layers:
+The full architecture is in [docs/design.md](docs/design.md#architecture). In short there are four layers, and each may only import from the ones before it:
+
+```
+core → browser → editor → entrypoints
+```
 
 | Layer | Folder | May use |
 |---|---|---|
 | Core | `src/core/` | Plain TypeScript only |
 | Browser | `src/browser/` | `chrome.*` APIs and core |
-| UI | `entrypoints/` | Everything: CodeMirror, the DOM, browser and core |
+| Editor | `src/editor/` | CodeMirror, the DOM, browser and core |
+| Entrypoints | `entrypoints/` | Page HTML and CSS and startup code. The editor page only calls `startEditor()`; the background script and the settings page are small enough to keep their own logic |
 
-The rule that matters most: **code in `src/core/` must not call `chrome.*` or touch the DOM.** Rendering a window into text, parsing the buffer and computing the plan of actions are pure functions there, so they can be unit tested without a browser. If core needs data from the browser, define the shape in `src/core/types.ts` (or next to the code, as `src/core/bookmarks.ts` does), read it in `src/browser/`, and pass it in.
+The rule that matters most: **code in `src/core/` must not call `chrome.*` or touch the DOM.** Rendering a window into text, parsing the buffer and computing the plan of actions are pure functions there, so they can be unit tested without a browser. `pnpm lint` fails if a file in `src/core/` imports `src/browser/`, `src/editor/`, `src/settings.ts`, CodeMirror or WXT, or uses the `chrome` global. If core needs data from the browser, define the shape in `src/core/types.ts` (or `src/core/bookmarks/types.ts`), read it in `src/browser/`, and pass it in.
+
+The editor page keeps everything it changes at run time in one `EditorApp` object (`src/editor/state.ts`), created in `start.ts` and passed as the first argument to the functions that need it. Add new page state there rather than in module-level variables.
 
 ## Adding a test
 
 - **Core logic** (render, parse, plan, buffer rewrites): add a case to the matching file in `tests/unit/`, for example `core.test.ts`, `transforms.test.ts` or `bookmarks.test.ts`. These tests build a window or bookmark tree as plain objects and check the buffer text or the plan.
-- **Editor behaviour** (Vim keys, hidden IDs, decorations): `tests/unit/editor.test.ts` runs the real editor in jsdom.
+- **Editor behaviour** (Vim keys, hidden IDs, decorations): `tests/unit/editor.test.ts` runs the real editor in jsdom, using the modules in `src/editor/`.
 - **Anything that changes real tabs or bookmarks**: add a Playwright test in `tests/e2e/`. Use the fixtures in `tests/e2e/fixtures.ts`: `openTab` opens a local test page with a given title, `openManager` opens the editor, `keys` types Vim keys (with `<CR>`, `<Esc>` and similar), and `layout` and `tabs` read the browser's real state.
 
 A bug fix should come with a test that fails without the fix.

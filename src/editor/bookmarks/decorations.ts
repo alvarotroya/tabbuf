@@ -1,9 +1,10 @@
 import { StateEffect, StateField, type Extension, type Range, type Text } from '@codemirror/state';
 import { Decoration, WidgetType, type DecorationSet } from '@codemirror/view';
-import { isNewFolder, parseBookmarkLine, readBookmarkLine, type RenderedBookmarks, type TabLookup } from '../../src/core/bookmarks';
-import { URL_SEP, type View } from '../../src/core/render';
-import { duplicateKey } from '../../src/core/transforms';
-import type { LineError } from '../../src/core/types';
+import { isNewFolder, parseBookmarkLine, readBookmarkLine } from '../../core/bookmarks/parse';
+import type { RenderedBookmarks, TabLookup } from '../../core/bookmarks/types';
+import { URL_SEP, type View } from '../../core/render';
+import { duplicateKey } from '../../core/transforms';
+import type { LineError } from '../../core/types';
 import {
   BADGE_WIDTH,
   GAP,
@@ -16,7 +17,7 @@ import {
   prefixRange,
   protectIds,
   urlMark,
-} from './decorations';
+} from '../tabs/decorations';
 
 export interface BookmarkContext {
   base?: RenderedBookmarks;

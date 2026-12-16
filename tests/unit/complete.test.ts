@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMMANDS, commandOf, complete, cycle } from '../../entrypoints/manager/complete';
+import { COMMANDS, commandOf, complete, cycle } from '../../src/editor/complete';
 
 const values = (input: string) => complete(input, ['tokyonight', 'nord', 'nightfox']).items.map((i) => i.value);
 

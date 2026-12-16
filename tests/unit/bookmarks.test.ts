@@ -1,18 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { applyBookmarkPlan, type BookmarksApi, type JournalStore } from '../../src/browser/bookmarks';
 import { cleanUrl, duplicateKey } from '../../src/core/transforms';
-import {
-  cleanBookmarkUrls,
-  dedupBookmarkLines,
-  sortBookmarkLines,
-  exportHtml,
-  findFolder,
-  planBookmarks,
-  renderBookmarks,
-  restoreEntry,
-  type BookmarkNode,
-  type JournalEntry,
-} from '../../src/core/bookmarks';
+import { exportHtml } from '../../src/core/bookmarks/export';
+import { restoreEntry, type JournalEntry } from '../../src/core/bookmarks/journal';
+import { planBookmarks } from '../../src/core/bookmarks/plan';
+import { renderBookmarks } from '../../src/core/bookmarks/render';
+import { cleanBookmarkUrls, dedupBookmarkLines, sortBookmarkLines } from '../../src/core/bookmarks/transforms';
+import { findFolder } from '../../src/core/bookmarks/tree';
+import type { BookmarkNode } from '../../src/core/bookmarks/types';
 
 /** An in-memory chrome.bookmarks with Chrome's rules for the root and managed nodes. */
 class FakeApi implements BookmarksApi {
