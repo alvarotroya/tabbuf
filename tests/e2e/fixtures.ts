@@ -2,7 +2,7 @@ import { chromium, test as base, type BrowserContext, type Page, type Worker } f
 import { createServer, type Server } from 'node:http';
 import path from 'node:path';
 
-const extensionPath = path.resolve(import.meta.dirname, '../../.output/chrome-mv3');
+const extensionPath = path.resolve(import.meta.dirname, '../../.output-e2e/chrome-mv3');
 
 interface Fixtures {
   context: BrowserContext;
