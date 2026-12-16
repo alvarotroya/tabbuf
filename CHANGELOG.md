@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/alvarotroya/tabspoon/compare/v0.1.0...v0.2.0) (2026-12-16)
+
+
+### Features
+
+* **ui:** new extension icon ([#20](https://github.com/alvarotroya/tabspoon/issues/20)) ([984efb7](https://github.com/alvarotroya/tabspoon/commit/984efb78063eb5bb84fc7e8c54e72abcb189bf4f))
+
 ## 0.1.0 (2026-12-16)
 
 
