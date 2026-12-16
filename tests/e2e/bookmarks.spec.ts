@@ -14,15 +14,19 @@ const buffer = (page: Page) =>
     }),
   );
 
-/** Bookmarks bar: Work/ (Jira, CI), Reading/ (Vim tips), Weather. */
-async function seed(sw: Worker) {
-  await sw.evaluate(async () => {
+/**
+ * Bookmarks bar: Work/ (Jira, CI), Reading/ (Vim tips), Weather. Returns the bar's title,
+ * which depends on the platform ("Bookmarks Bar" on macOS, "Bookmarks bar" on Linux).
+ */
+async function seed(sw: Worker): Promise<string> {
+  return sw.evaluate(async () => {
     const work = await chrome.bookmarks.create({ parentId: '1', title: 'Work' });
     await chrome.bookmarks.create({ parentId: work.id, title: 'Jira', url: 'https://jira.example.com/' });
     await chrome.bookmarks.create({ parentId: work.id, title: 'CI', url: 'https://ci.example.com/' });
     const reading = await chrome.bookmarks.create({ parentId: '1', title: 'Reading' });
     await chrome.bookmarks.create({ parentId: reading.id, title: 'Vim tips', url: 'https://vim.example.org/' });
     await chrome.bookmarks.create({ parentId: '1', title: 'Weather', url: 'https://weather.example.com/' });
+    return (await chrome.bookmarks.get('1'))[0]!.title;
   });
 }
 
@@ -56,14 +60,14 @@ async function openBookmarks(page: Page) {
 
 test.describe('bookmark buffer', () => {
   test(':e bookmarks shows the tree with deeper folders folded; zR opens them', async ({ sw, openManager }) => {
-    await seed(sw);
+    const top = await seed(sw);
     const page = await openManager();
     await openBookmarks(page);
-    expect((await buffer(page)).slice(0, 4)).toEqual(['Bookmarks Bar/', '    Work/', '    Reading/', '    Weather|https://weather.example.com/']);
+    expect((await buffer(page)).slice(0, 4)).toEqual([`${top}/`, '    Work/', '    Reading/', '    Weather|https://weather.example.com/']);
     await expect(page.locator('.tb-fold')).toHaveCount(2);
     await keys(page, 'zR');
     expect((await buffer(page)).slice(0, 7)).toEqual([
-      'Bookmarks Bar/',
+      `${top}/`,
       '    Work/',
       '        Jira|https://jira.example.com/',
       '        CI|https://ci.example.com/',
@@ -157,12 +161,12 @@ test.describe('bookmark buffer', () => {
   });
 
   test(':sort sorts siblings with their contents, folders first', async ({ sw, openManager }) => {
-    await seed(sw);
+    const top = await seed(sw);
     const page = await openManager();
     await openBookmarks(page);
     await keys(page, 'zR:sort!<CR>');
     expect((await buffer(page)).slice(0, 7)).toEqual([
-      'Bookmarks Bar/',
+      `${top}/`,
       '    Work/',
       '        Jira|https://jira.example.com/',
       '        CI|https://ci.example.com/',
@@ -172,7 +176,7 @@ test.describe('bookmark buffer', () => {
     ]);
     await keys(page, ':sort<CR>');
     expect((await buffer(page)).slice(0, 7)).toEqual([
-      'Bookmarks Bar/',
+      `${top}/`,
       '    Reading/',
       '        Vim tips|https://vim.example.org/',
       '    Work/',
@@ -183,11 +187,11 @@ test.describe('bookmark buffer', () => {
   });
 
   test(':e bookmarks/Work roots the buffer at a folder, and Tab completes the path', async ({ sw, openManager }) => {
-    await seed(sw);
+    const top = await seed(sw);
     const page = await openManager();
     await openBookmarks(page);
-    await keys(page, ':e bookmarks/Bookmarks Bar/W<Tab>');
-    await expect(page.locator('.cm-vim-panel input')).toHaveValue('e bookmarks/Bookmarks Bar/Work');
+    await keys(page, `:e bookmarks/${top}/W<Tab>`);
+    await expect(page.locator('.cm-vim-panel input')).toHaveValue(`e bookmarks/${top}/Work`);
     await keys(page, '<CR>');
     await expect(page.locator('.tb-status .tb-name')).toHaveText('bookmarks/Work');
     expect(await buffer(page)).toEqual(['Work/', '    Jira|https://jira.example.com/', '    CI|https://ci.example.com/']);
@@ -310,10 +314,10 @@ test.describe('bookmark buffer: regressions', () => {
 
   // Smaller issues from the same report.
   test('Tab completes bookmark folders before the bookmark buffer was opened', async ({ sw, openManager }) => {
-    await seed(sw);
+    const top = await seed(sw);
     const page = await openManager();
-    await keys(page, ':e bookmarks/Bookmarks Bar/W<Tab>');
-    await expect(page.locator('.cm-vim-panel input')).toHaveValue('e bookmarks/Bookmarks Bar/Work', { timeout: 1000 });
+    await keys(page, `:e bookmarks/${top}/W<Tab>`);
+    await expect(page.locator('.cm-vim-panel input')).toHaveValue(`e bookmarks/${top}/Work`, { timeout: 1000 });
   });
 
   test(':sort in the bookmark buffer says what it did', async ({ sw, openManager }) => {
@@ -353,11 +357,11 @@ test.describe('bookmark buffer: regressions', () => {
   });
 
   test('I and spaces indent the line', async ({ sw, openManager }) => {
-    await seed(sw);
+    const top = await seed(sw);
     const page = await openManager();
     await openBookmarks(page);
     await keys(page, 'zR/Weather<CR>I    <Esc>:w<CR>');
-    await expect(page.locator('#confirm')).toContainText('Weather: Bookmarks Bar → Bookmarks Bar/Reading');
+    await expect(page.locator('#confirm')).toContainText(`Weather: ${top} → ${top}/Reading`);
   });
 
   test('a denied permission leaves the tab buffer and says how to ask again', async ({ openManager }) => {
