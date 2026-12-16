@@ -1,20 +1,20 @@
 # Tabspoon
 
-<!--
-Store badges, once published:
+[![CI](https://github.com/alvarotroya/tabspoon/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/alvarotroya/tabspoon/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/alvarotroya/tabspoon)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/alvarotroya/tabspoon)](https://github.com/alvarotroya/tabspoon/releases/latest)
+<!-- Store badge, once published:
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/<extension-id>)](https://chromewebstore.google.com/detail/<extension-id>)
-[![Firefox Add-ons](https://img.shields.io/amo/v/<addon-slug>)](https://addons.mozilla.org/firefox/addon/<addon-slug>/)
 -->
 
 Edit your browser tabs as a text buffer with Vim keys, then write the buffer to apply the changes, as [oil.nvim](https://github.com/stevearc/oil.nvim) does for directories.
 
-```
-Inbox (3) - Mail
-## Research (blue)
-    oil.nvim README
-    Vimium wiki
-Release notes
-```
+![Tabspoon moving a tab into a group, renaming the group and applying the change with :w](docs/media/demo.gif)
+
+**Install:** [load unpacked from source](#install-from-source) (not in a store yet)
+<!-- Once published:
+**Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/<extension-id>) · [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/<addon-slug>/) · [load unpacked from source](#install-from-source)
+-->
 
 Delete a line to close a tab, move lines to reorder, indent under a `## header` to group, edit a header to rename or recolour a group, add a URL line to open a tab. Nothing happens until `:w`, which lists the changes and asks for confirmation.
 
@@ -160,6 +160,7 @@ pnpm dev
 | `pnpm test` | Unit tests: buffer model, rewrites, dialogs, and editor behaviour with real Vim keys (in jsdom) |
 | `pnpm test:e2e` | Build a test variant into `.output-e2e/`, then run end-to-end tests in Chromium with the extension loaded; `HEADED=1` shows the window |
 | `pnpm zip` | Build the zip for the Chrome Web Store |
+| `pnpm media` | Write the store screenshots, `docs/media/demo.gif` and the social preview (needs ffmpeg; not run in CI) |
 
 The end-to-end tests need Playwright's Chromium, installed once with:
 
