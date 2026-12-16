@@ -73,7 +73,8 @@ export function readBookmarkLine(
   if (info.folder) {
     if (text.includes(URL_SEP) && splitFields(text).url) return { line, message: 'Folders have no URL' };
     const name = folderName(splitFields(text).title);
-    if (name === '') return { line, message: NAMELESS_FOLDER };
+    // Browsers allow untitled folders; only naming one that way is refused.
+    if (name === '' && info.title !== '') return { line, message: NAMELESS_FOLDER };
     return name !== info.title ? { title: name } : {};
   }
   const renderedUrl = info.url !== undefined ? displayUrl(info.url) : undefined;

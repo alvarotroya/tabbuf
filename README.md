@@ -358,6 +358,7 @@ pnpm test:e2e      # end-to-end tests in Chromium and Firefox (first: pnpm exec 
 | `pnpm lint` | Biome lint, failing on warnings |
 | `pnpm lint:firefox` | Build for Firefox and run `web-ext lint` on it, failing on warnings |
 | `pnpm test` | Unit tests: buffer model, rewrites, dialogs, and editor behaviour with real Vim keys (in jsdom) |
+| `pnpm test:coverage` | Unit tests with coverage in `coverage/`; fails below 95% for `src/core` |
 | `pnpm test:e2e` | Build the test variants (`pnpm build:e2e`), then run end-to-end tests in Chromium, and the shared specs in Firefox, with the extension loaded; `HEADED=1` shows the window |
 | `pnpm zip` | Build the zip for the Chrome Web Store |
 | `pnpm zip:firefox` | Build the zip for Firefox Add-ons, and the sources zip its reviewers rebuild it from |

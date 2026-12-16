@@ -39,8 +39,11 @@ Run these before opening a pull request. CI runs all of them.
 | `pnpm typecheck` | TypeScript, in strict mode with `noUncheckedIndexedAccess` |
 | `pnpm lint` | Biome lint, failing on warnings. The formatter is off; keep the style of the surrounding code |
 | `pnpm lint:firefox` | `web-ext lint` on the Firefox build, failing on warnings |
-| `pnpm test` | Unit tests (Vitest, jsdom) |
+| `pnpm test` | Unit tests (Vitest, jsdom), including property tests (fast-check) and the golden cases in `tests/unit/golden/` |
+| `pnpm test:coverage` | The same with coverage; CI fails it below 95% for `src/core` |
 | `pnpm test:e2e` | End-to-end tests (Playwright, in Chromium and Firefox) |
+
+Each line of `tests/unit/golden/*.jsonl` is a window or bookmark tree, an edited buffer, and what planning it gives. Add a case by adding a line without `expected`, then run `UPDATE_GOLDEN=1 pnpm test` and check the diff: it rewrites every `expected` from the current code.
 
 Before the first end-to-end run, install Chromium. Firefox must be installed as usual; WebdriverIO downloads geckodriver for it.
 
