@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- The 440 x 280 promotional tile for the store listings. `pnpm icons` renders it to
+     store/promo-440x280.png, with scripts/icon.svg in the header. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 440px; height: 280px; overflow: hidden; }
+  body {
+    box-sizing: border-box;
+    padding: 30px 32px;
+    background: radial-gradient(circle at 85% 110%, #4a3210 0%, #15171b 55%);
+    color: #e6e1d6;
+    font-family: -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  }
+  header { display: flex; align-items: center; gap: 16px; }
+  header svg { width: 72px; height: 72px; flex: none; }
+  h1 { margin: 0; font-size: 40px; font-weight: 700; letter-spacing: -0.5px; }
+  p { margin: 4px 0 0; font-size: 16px; color: #c9b99a; }
+  pre {
+    margin: 22px 0 0;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #0e1013;
+    border: 1px solid #2a2d33;
+    font: 13px/1.55 'SF Mono', Menlo, Consolas, monospace;
+    color: #d7d3c8;
+  }
+  .h { color: #ffc533; font-weight: 700; }
+  .d { color: #6b6f78; text-decoration: line-through; }
+  .c { color: #ffc533; }
+</style>
+</head>
+<body>
+  <header>
+    {{icon}}
+    <div>
+      <h1>Tabspoon</h1>
+      <p>Edit your tabs like text, with Vim keys</p>
+    </div>
+  </header>
+  <pre><span class="h">## Research (blue)</span>
+    oil.nvim
+    Vimium
+<span class="d">Old search results</span>
+<span class="c">:w</span></pre>
+</body>
+</html>

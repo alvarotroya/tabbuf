@@ -318,13 +318,13 @@ Firefox for Android is not supported: it has no bookmarks or tab groups.
 
 ## Privacy and permissions
 
-Tabspoon makes no network requests and collects no data. Tabs, bookmarks and settings stay in your browser. The full policy is in [PRIVACY.md](PRIVACY.md).
+Tabspoon makes no network requests and collects no data. Tabs, bookmarks and settings stay in your browser. The full policy is in [PRIVACY.md](PRIVACY.md), also published at https://alvarotroya.github.io/tabspoon/privacy.html for the store listings.
 
 | Permission | Used for |
 |---|---|
 | `tabs` | Reading the titles, URLs and order of the tabs in the window you edit |
 | `tabGroups` | Reading the names, colours and collapsed state of tab groups in that window |
-| `favicon` | Showing tab icons from the browser's own icon cache |
+| `favicon` (Chrome only) | Showing tab icons from the browser's own icon cache. Firefox has no such permission; there Tabspoon shows the icon Firefox already holds for each open tab |
 | `storage` | Settings, and a copy of deleted bookmarks for `:undowrite` |
 | `bookmarks` (optional) | The bookmark buffer. Asked for the first time you run `:e bookmarks`; the tab editor works without it |
 
@@ -362,7 +362,7 @@ pnpm test:e2e      # end-to-end tests in Chromium and Firefox (first: pnpm exec 
 | `pnpm zip` | Build the zip for the Chrome Web Store |
 | `pnpm zip:firefox` | Build the zip for Firefox Add-ons, and the sources zip its reviewers rebuild it from |
 | `pnpm media` | Write the store screenshots, `docs/media/demo.gif` and the social preview (needs ffmpeg; not run in CI) |
-| `pnpm icons` | Render `public/icon/*.png` from `scripts/icon.svg` and `scripts/icon-16.svg` (not run in CI) |
+| `pnpm icons` | Render `public/icon/*.png` from `scripts/icon.svg` and `scripts/icon-16.svg`, and the store's promo tile `store/promo-440x280.png` from `scripts/promo.html` (not run in CI) |
 
 </details>
 

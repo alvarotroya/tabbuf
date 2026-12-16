@@ -1,5 +1,6 @@
 // Renders scripts/icon.svg (and scripts/icon-16.svg for the smallest size) to
-// public/icon/{16,32,48,128}.png with Chromium. Run with `pnpm icons`.
+// public/icon/{16,32,48,128}.png, and scripts/promo.html to the store's promotional tile
+// store/promo-440x280.png, with Chromium. Run with `pnpm icons`.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -30,6 +31,10 @@ try {
     await page.screenshot({ path: path.join(root, 'public/icon', `${size}.png`), omitBackground: true });
     await page.close();
   }
+  const promo = await browser.newPage({ viewport: { width: 440, height: 280 }, deviceScaleFactor: 1 });
+  await promo.setContent(svg('promo.html').replace('{{icon}}', svg('icon.svg')));
+  await promo.screenshot({ path: path.join(root, 'store/promo-440x280.png') });
+  await promo.close();
 } finally {
   await browser.close();
 }

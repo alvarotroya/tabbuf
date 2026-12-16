@@ -91,7 +91,9 @@ Every https request is answered locally with a page that only has a title, so th
 
 ## Icons
 
-The PNGs in `public/icon/` are rendered from `scripts/icon.svg`, and from `scripts/icon-16.svg` for 16 px, by `pnpm icons` (Playwright's Chromium). Edit the SVGs, not the PNGs. The 128 px icon has 96 px of artwork inside 16 px of transparent padding, as the stores expect.
+The PNGs in `public/icon/` are rendered from `scripts/icon.svg`, and from `scripts/icon-16.svg` for 16 px, by `pnpm icons` (Playwright's Chromium). Edit the SVGs, not the PNGs. The 128 px icon has 96 px of artwork inside 16 px of transparent padding, as the stores expect. The same command renders the 440 × 280 promo tile, `store/promo-440x280.png`, from `scripts/promo.html`.
+
+The store listing text, permission justifications and the answers for the Chrome Web Store privacy tab and Firefox Add-ons are in [store/README.md](store/README.md). `scripts/build-pages.sh` builds the GitHub Pages site (`docs/site/` and PRIVACY.md as `privacy.html`), which the Pages workflow publishes from `main`.
 
 ## Adding a test
 
