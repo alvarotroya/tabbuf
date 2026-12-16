@@ -50,6 +50,6 @@ Managing the tabs, tab groups and bookmarks of the browser with a keyboard-drive
 ## Assets still needed
 
 - 128×128 icon: `public/icon/128.png` (done)
-- At least one 1280×800 screenshot (the end-to-end tests write candidates to `test-results/screens/tab-*.png`)
+- At least one 1280×800 screenshot: `pnpm media` writes five to `store/screenshots/`
 - Optional 440×280 promotional tile
 - Privacy policy URL: host `PRIVACY.md` somewhere public
