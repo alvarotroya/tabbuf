@@ -56,7 +56,10 @@ export function groupLabel(name: string): string {
   return name || '(unnamed group)';
 }
 
-export type RenderedFields = Pick<Rendered, 'titles' | 'urls'>;
+export type RenderedFields = Pick<Rendered, 'titles' | 'urls'> & {
+  /** The buffer shows only URLs: a line without a URL field is the tab's URL. */
+  urlView?: boolean;
+};
 
 /**
  * Compare the buffer with the window state it was rendered from and work out what to do.
@@ -117,7 +120,7 @@ export function plan(
         continue;
       }
       const renderedTitle = rendered.titles.get(pl.id) ?? displayTitle(source.title, source.url);
-      const edit = readTabLine(pl, renderedTitle, rendered.urls.get(pl.id));
+      const edit = readTabLine(pl, renderedTitle, rendered.urls.get(pl.id), rendered.urlView);
       if ('message' in edit) {
         errors.push(edit);
         continue;
@@ -179,11 +182,13 @@ export function plan(
  * tab with an unusual URL never blocks a write.
  * - title and URL: a changed URL navigates; it must be a valid URL.
  * - no URL field: the URL is unchanged, unless the whole text was replaced by a URL.
+ * - no URL field in the URL view: the text is the URL; it must be a valid URL.
  */
 export function readTabLine(
   pl: Extract<ParsedLine, { kind: 'tab' }>,
   renderedTitle: string,
   renderedUrl: string | undefined,
+  urlView = false,
 ): { url?: string; titleEdited: boolean } | LineError {
   if (pl.url !== undefined) {
     const titleEdited = pl.title !== renderedTitle;
@@ -192,7 +197,11 @@ export function readTabLine(
     if (!url) return { line: pl.line, message: pl.url ? `"${pl.url}" is not a URL` : 'The URL is empty' };
     return { url, titleEdited };
   }
-  if (pl.title === renderedTitle) return { titleEdited: false };
+  if (pl.title === renderedTitle || pl.title === renderedUrl) return { titleEdited: false };
+  if (urlView && renderedUrl !== undefined) {
+    const url = normalizeUrl(pl.title);
+    return url ? { url, titleEdited: false } : { line: pl.line, message: pl.title ? `"${pl.title}" is not a URL` : 'The URL is empty' };
+  }
   const url = /\s/.test(pl.title) ? undefined : normalizeUrl(pl.title);
   return url ? { url, titleEdited: false } : { titleEdited: true };
 }

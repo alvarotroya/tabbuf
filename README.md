@@ -63,6 +63,10 @@ All Vim editing works: counts, text objects, registers, visual mode, `.`, undo. 
 | `:e!` | Discard changes and reload |
 | `g?`, `:h` | Help |
 | `gd`, `:set urls`, `:set nourls` | Show or hide URLs. Hiding keeps URLs you edited |
+| `gD`, `:set titles`, `:set notitles` | Show only URLs (titles drawn in grey for reference), so `:s`, search and `:sort` see only URLs |
+| `:m {address}`, `:t {address}` | Move or copy lines below an address (`0`, `N`, `.`, `$`, `+N`, `-N`); copying a tab line duplicates the tab |
+| `:g/pattern/d`, `:v/pattern/d` | Close the tabs whose line matches, or all others |
+| `Tab`, `Shift-Tab`, `Ctrl-N`, `Ctrl-P` on the `:` line | Complete commands and arguments; `Esc` closes the list. On Windows and Linux Chrome keeps `Ctrl-N` for a new window |
 | `:set nu`, `:set rnu` | Line numbers, relative line numbers |
 | `:sort`, `:sort!` | Sort tabs by title, or in reverse; `:sort url` and `:sort domain` sort by those. With a range (`:'<,'>sort` from visual mode) only those lines |
 | `:groupby domain` | Put ungrouped tabs that share a domain into one group per domain |

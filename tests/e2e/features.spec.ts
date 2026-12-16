@@ -6,7 +6,7 @@ const lines = (page: Page) =>
   page.locator('.cm-line').evaluateAll((els) =>
     els.map((el) => {
       const copy = el.cloneNode(true) as HTMLElement;
-      copy.querySelectorAll('.tb-url, .tb-url-text, .tb-sep, .tb-dup, .tb-plus, .tb-icon, .tb-dot, .tb-error-note, .tb-warn-note, .tb-sign').forEach((w) => w.remove());
+      copy.querySelectorAll('.tb-url, .tb-url-text, .tb-sep, .tb-dup, .tb-plus, .tb-icon, .tb-dot, .tb-error-note, .tb-warn-note, .tb-sign, .tb-ghost-title').forEach((w) => w.remove());
       return (copy.textContent ?? '').trim();
     }),
   );
@@ -162,7 +162,7 @@ test.describe('look', () => {
     await page.getByLabel('A floating popup window').check();
     await page.getByLabel('Compact').check();
     await page.getByLabel(/Only when tabs close/).check();
-    await page.getByLabel('Show URLs in the editor tab').uncheck();
+    await page.locator('input[name=viewTab][value=urls]').check();
     await page.locator('#css').fill(':root { --tb-max-width: 700px; }');
     await expect
       .poll(async () => (await storedSettings(sw)).customCss)
@@ -173,7 +173,8 @@ test.describe('look', () => {
       openIn: 'popup',
       density: 'compact',
       confirm: 'simple',
-      showUrls: { tab: false, popup: false },
+      showUrls: { tab: true, popup: false },
+      showTitles: { tab: false, popup: true },
     });
   });
 });
@@ -205,7 +206,7 @@ test.describe('URLs', () => {
       els.map((el) => {
         const copy = el.cloneNode(true) as HTMLElement;
         copy.querySelectorAll('.tb-sep').forEach((w) => w.replaceWith('|'));
-        copy.querySelectorAll('.tb-dup, .tb-icon, .tb-dot, .tb-warn-note, .tb-sign, .tb-plus, .tb-url').forEach((w) => w.remove());
+        copy.querySelectorAll('.tb-dup, .tb-icon, .tb-dot, .tb-warn-note, .tb-sign, .tb-plus, .tb-url, .tb-ghost-title').forEach((w) => w.remove());
         return (copy.textContent ?? '').trim();
       }),
     );
@@ -234,7 +235,7 @@ test.describe('URLs', () => {
     const hidden = await buffer(page);
     expect(hidden).toContain('Alpha');
     expect(hidden).toContain(`Beta|${site}/Delta`);
-    await expect(page.locator('#message')).toHaveText('URLs hidden');
+    await expect(page.locator('#message')).toContainText('Titles only');
     expect((await storedSettings(sw)).showUrls.tab).toBe(false);
     await keys(page, 'gd');
     expect(await buffer(page)).toContain(`Alpha|${site}/Alpha`);
@@ -245,6 +246,24 @@ test.describe('URLs', () => {
     await keys(page, 'u');
     expect(await buffer(page)).toContain('Alpha');
     expect(await buffer(page)).toContain(`Beta|${site}/Delta`);
+  });
+
+  test('gD shows only URLs: a substitution changes only URLs and :w loads them', async ({ sw, site, openTab, openManager }) => {
+    await openTab('Alpha');
+    await openTab('Beta');
+    const page = await openManager();
+    await keys(page, 'gD');
+    expect(await buffer(page)).toEqual(expect.arrayContaining([`${site}/Alpha`, `${site}/Beta`]));
+    await expect(page.locator('.tb-ghost-title').first()).toBeVisible();
+    await expect(page.locator('.tb-view')).toHaveText('urls');
+    expect((await storedSettings(sw)).showTitles.tab).toBe(false);
+    await keys(page, ':%s/Alpha/Gamma/<CR>');
+    expect(await buffer(page)).toContain(`${site}/Gamma`);
+    await write(page);
+    await expect.poll(() => layout(sw)).toEqual(['Gamma', 'Beta']);
+    await expect(page.locator('.tb-view')).toHaveText('urls');
+    await keys(page, 'gD');
+    expect(await buffer(page)).toContain(`Beta|${site}/Beta`);
   });
 
   test('the cursor moves inside a URL like in any text', async ({ site, openTab, openManager }) => {
@@ -293,6 +312,42 @@ test.describe('URLs', () => {
     await keys(page, 'example.org<Esc>');
     expect(await buffer(page)).toContain('Something|example.org');
     await expect(page.locator('.cm-content')).toBeFocused();
+  });
+});
+
+test.describe('command line', () => {
+  const input = (page: Page) => page.locator('.cm-vim-panel input');
+
+  test('Tab, Ctrl-N and Ctrl-P complete commands and arguments', async ({ openManager }) => {
+    const page = await openManager();
+    await keys(page, ':ded<Tab>');
+    await expect(input(page)).toHaveValue('dedup');
+    await keys(page, '<Esc><Esc>:set no<Tab>');
+    await expect(input(page)).toHaveValue('set nourls');
+    await expect(page.locator('.tb-complete [role=option]')).toHaveCount(4);
+    await keys(page, '<C-n>');
+    await expect(input(page)).toHaveValue('set notitles');
+    await keys(page, '<C-p><S-Tab>');
+    await expect(input(page)).toHaveValue('set no');
+    await keys(page, '<C-p>');
+    await expect(input(page)).toHaveValue('set norelativenumber');
+    await keys(page, '<Esc>');
+    await expect(input(page)).toHaveValue('set no');
+    await expect(page.locator('.tb-complete')).toBeHidden();
+    await keys(page, '<Esc>:colo nor<Tab><CR>');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'nord');
+  });
+
+  test(':m0 moves a line to the top and :t. duplicates it', async ({ sw, openTab, openManager }) => {
+    await openTab('Alpha');
+    await openTab('Beta');
+    const page = await openManager();
+    await keys(page, 'gg/Beta<CR>:m0<CR>');
+    expect((await lines(page))[0]).toBe('Beta');
+    await keys(page, ':t.<CR>');
+    expect((await lines(page)).slice(0, 2)).toEqual(['Beta', 'Beta']);
+    await write(page);
+    await expect.poll(() => layout(sw)).toEqual(['Beta', 'Beta', 'Alpha']);
   });
 });
 

@@ -10,6 +10,20 @@ export type LineRef = { kind: 'tab'; id: number } | { kind: 'group'; id: number 
 export interface RenderOptions {
   /** Show each tab's URL as text after its title. */
   urls: boolean;
+  /** Show titles; when false (and `urls` is true) a line is just its URL. Default true. */
+  titles?: boolean;
+}
+
+/** Which fields tab lines show: both, titles only, or URLs only. */
+export type View = 'both' | 'titles' | 'urls';
+
+export function viewOf(o: RenderOptions): View {
+  if (o.titles === false && o.urls) return 'urls';
+  return o.urls ? 'both' : 'titles';
+}
+
+export function viewOptions(v: View): RenderOptions {
+  return { urls: v !== 'titles', titles: v !== 'urls' };
 }
 
 export interface Rendered {
@@ -49,8 +63,9 @@ export function groupIdPrefix(id: number): string {
 }
 
 /** A tab line's text after the hidden id. */
-export function tabText(title: string, url: string | undefined): string {
-  return url === undefined ? title : title + URL_SEP + url;
+export function tabText(title: string, url: string | undefined, view: View = url === undefined ? 'titles' : 'both'): string {
+  if (url === undefined || view === 'titles') return title;
+  return view === 'urls' ? url : title + URL_SEP + url;
 }
 
 export function render(state: WindowState, options: RenderOptions = { urls: true }): Rendered {
@@ -77,7 +92,7 @@ export function render(state: WindowState, options: RenderOptions = { urls: true
     titles.set(tab.id, title);
     if (url !== undefined) urls.set(tab.id, url);
     const indent = tab.groupId === NO_GROUP ? '' : INDENT;
-    out.push(indent + tabIdPrefix(tab.id) + tabText(title, options.urls ? url : undefined));
+    out.push(indent + tabIdPrefix(tab.id) + tabText(title, url, viewOf(options)));
     lines.push({ kind: 'tab', id: tab.id });
   }
 

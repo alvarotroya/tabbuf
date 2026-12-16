@@ -105,6 +105,16 @@ describe('Vim text objects on URLs', () => {
   });
 });
 
+describe('Ex command names', () => {
+  it('end at the first non-letter, so :m0 runs :m with address 0', () => {
+    const v = editor();
+    let seen: { argString?: string } | undefined;
+    (Vim as any).defineEx('tbprobe', 'tbp', (_cm: unknown, p: { argString?: string }) => (seen = p));
+    Vim.handleEx(getCM(v)! as Parameters<typeof Vim.handleEx>[0], 'tbp0');
+    expect(seen?.argString).toBe('0');
+  });
+});
+
 describe('hidden id protection', () => {
   function apply(doc: string, spec: TransactionSpec) {
     const refused = vi.fn();
@@ -141,6 +151,23 @@ describe('hidden id protection', () => {
 
   it('allows pasting whole lines above a line', () => {
     expect(apply(doc, { changes: { from: 0, insert: '/77 New\n' } }).doc).toBe('/77 New\n' + doc);
+  });
+
+  it('keeps the changes of a substitution that are outside ids', async () => {
+    const r = apply(doc, { changes: [{ from: 1, to: 2, insert: '9' }, { from: 4, to: 9, insert: 'Gamma' }] });
+    expect(r.doc).toBe(doc.replace('Alpha', 'Gamma'));
+    await settle();
+    expect(r.refused).toHaveBeenCalledWith(1, 1);
+  });
+
+  it('applies :%s/1/2/g through Vim everywhere except in ids', async () => {
+    const refused = vi.fn();
+    const v = editor(refused);
+    Vim.handleEx(getCM(v)! as Parameters<typeof Vim.handleEx>[0], '%s/1/2/g');
+    await settle();
+    expect(line(v, 1)).toBe('/11 Example Domain\thttps://example.com/?id=2');
+    expect(v.state.doc.toString().match(/^\s*\/1\d /gm)).toHaveLength(5);
+    expect(refused).toHaveBeenCalled();
   });
 
   it('refuses a substitution on digits through Vim', async () => {

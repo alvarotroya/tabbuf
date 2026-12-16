@@ -173,7 +173,8 @@ kbd {
   background: var(--tb-header);
 }
 
-.tb-name {
+.tb-name,
+.tb-view {
   color: var(--tb-fg);
 }
 
@@ -285,6 +286,14 @@ kbd {
 
 .tb-dup-end {
   margin-left: 12px;
+}
+
+/* URL view: the title, for reference only; commands and search do not see it. */
+.tb-ghost-title {
+  margin-left: 3ch;
+  color: var(--tb-muted);
+  font-style: italic;
+  user-select: none;
 }
 
 .tb-dup {
@@ -490,4 +499,49 @@ kbd {
 /* Hidden until the theme is applied, to avoid a flash of the wrong colours. */
 html:not([data-theme]) body {
   visibility: hidden;
+}
+
+/* Completion list above the : line. */
+.tb-complete {
+  position: fixed;
+  z-index: 900;
+  min-width: 280px;
+  max-width: min(640px, calc(100vw - 16px));
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: 4px 0;
+  border: 1px solid var(--tb-border);
+  border-radius: 6px;
+  background: var(--tb-surface);
+  color: var(--tb-fg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+  font-family: var(--tb-font);
+  font-size: 13px;
+}
+
+.tb-complete [role='option'] {
+  display: flex;
+  gap: 16px;
+  padding: 4px 12px;
+  white-space: nowrap;
+}
+
+.tb-complete [aria-selected='true'] {
+  background: var(--tb-selection);
+}
+
+.tb-complete-name {
+  flex: none;
+  min-width: 14ch;
+}
+
+.tb-complete-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--tb-muted);
+}
+
+.tb-complete [aria-selected='true'] .tb-complete-name {
+  color: var(--tb-accent);
+  font-weight: 700;
 }

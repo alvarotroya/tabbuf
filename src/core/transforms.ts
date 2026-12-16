@@ -4,7 +4,7 @@
  */
 
 import { normalizeUrl, splitUrl } from './parse';
-import { INDENT, URL_SEP } from './render';
+import { INDENT, URL_SEP, tabText, type View } from './render';
 
 const TAB_LINE = /^(\s*)(?:\/(\d+) )?(.*)$/;
 const HEADER = /^\s*(?:\/g\d+ )?##/;
@@ -211,28 +211,60 @@ export function dedupLines(
 
 const TAB_ID_LINE = /^(\s*\/(\d+) )(.*)$/;
 
-/** Whether the buffer shows URLs: some existing tab line still has its URL, unedited. */
-export function urlsShown(lines: string[], urls: Map<number, string>): boolean {
-  return lines.some((raw) => {
-    const m = TAB_ID_LINE.exec(raw);
-    return m !== null && splitUrl(m[3]!).url === urls.get(Number(m[2]));
-  });
+/** Titles and URLs as rendered, to tell edited fields from unedited ones. */
+export interface Fields {
+  titles: Map<number, string>;
+  urls: Map<number, string>;
 }
 
 /**
- * Show or hide the URLs of existing tabs. Hiding removes a URL only where it is unedited,
- * so edits survive; showing adds the rendered URL to lines without one.
+ * The view the buffer is in, read from its unedited tab lines, so it follows undo. Lines
+ * whose title and URL are the same say nothing; `fallback` is used when no line decides.
  */
-export function toggleUrls(lines: string[], urls: Map<number, string>, show: boolean): string[] {
+export function detectView(lines: string[], f: Fields, fallback: View): View {
+  for (const raw of lines) {
+    const m = TAB_ID_LINE.exec(raw);
+    if (!m) continue;
+    const id = Number(m[2]);
+    const title = f.titles.get(id);
+    const url = f.urls.get(id);
+    if (url === undefined || url === title) continue;
+    const text = m[3]!;
+    const at = text.lastIndexOf(URL_SEP);
+    if (at !== -1) {
+      if (text.slice(0, at).trim() === title && text.slice(at + 1).trim() === url) return 'both';
+    } else if (text.trim() === url) return 'urls';
+    else if (text.trim() === title) return 'titles';
+  }
+  return fallback;
+}
+
+/** A tab line's title and URL, read as `view` renders them; missing fields come from `f`. */
+export function lineFields(text: string, id: number, f: Fields, view: View): { title: string; url?: string } {
+  const at = text.lastIndexOf(URL_SEP);
+  if (at !== -1) return { title: text.slice(0, at).trim(), url: text.slice(at + 1).trim() };
+  const title = f.titles.get(id) ?? '';
+  const url = f.urls.get(id);
+  if (view === 'urls' && url !== undefined) return { title, url: text.trim() };
+  return { title: text.trim(), url };
+}
+
+/**
+ * Rewrite existing tab lines from one view to another. A field that was edited stays on the
+ * line even when the new view hides it, so no edit is lost.
+ */
+export function switchView(lines: string[], f: Fields, from: View, to: View): string[] {
   return lines.map((raw) => {
     const m = TAB_ID_LINE.exec(raw);
     if (!m) return raw;
-    const url = urls.get(Number(m[2]));
-    const text = m[3]!;
-    const at = text.lastIndexOf(URL_SEP);
-    if (show) return at === -1 && url !== undefined ? m[1] + text.trimEnd() + URL_SEP + url : raw;
-    if (at !== -1 && text.slice(at + 1).trim() === url) return m[1] + text.slice(0, at).trimEnd();
-    return raw;
+    const id = Number(m[2]);
+    const { title, url } = lineFields(m[3]!, id, f, from);
+    const titleEdited = title !== f.titles.get(id);
+    const urlEdited = url !== f.urls.get(id);
+    let view = to;
+    if (to === 'titles' && urlEdited) view = 'both';
+    if (to === 'urls' && titleEdited) view = 'both';
+    return m[1] + tabText(title, url === '' ? undefined : url, url === undefined ? 'titles' : view);
   });
 }
 
@@ -256,19 +288,50 @@ export function cleanUrl(url: string): string | undefined {
  * Remove tracking parameters from the URLs in `[from, to]`. A changed line gets its new URL
  * as text, even when URLs are hidden, so the edit is visible before writing.
  */
-export function cleanUrls(lines: string[], from: number, to: number, lookup: Lookup): { lines: string[]; changed: number } {
+export function cleanUrls(
+  lines: string[],
+  from: number,
+  to: number,
+  lookup: Lookup,
+  view: View = 'both',
+): { lines: string[]; changed: number } {
   let changed = 0;
   const out = lines.map((raw, i) => {
     if (i < from || i > to) return raw;
     const l = split(raw);
     if (l.header || l.blank) return raw;
-    const url = urlOf(l, lookup);
+    const url = view === 'urls' && l.id !== undefined && l.url === undefined ? l.text : urlOf(l, lookup);
     const clean = cleanUrl(url);
     if (!clean) return raw;
     changed++;
     const prefix = l.id !== undefined ? `${l.indent}/${l.id} ` : l.indent;
-    if (l.id === undefined && l.url === undefined) return prefix + clean;
+    if (l.url === undefined && (l.id === undefined || view === 'urls')) return prefix + clean;
     return prefix + l.title + URL_SEP + clean;
   });
   return { lines: out, changed };
+}
+
+/**
+ * A Vim line address for :m and :t, as the number of lines above the insertion point:
+ * `0`, `N`, `.`, `$`, each optionally followed by `+n` / `-n`; a bare `+n` / `-n` is relative
+ * to the cursor. `current` is the cursor line, 0-based; `count` the number of lines.
+ */
+export function parseAddress(arg: string, current: number, count: number): number | undefined {
+  const m = /^\s*(\d+|\.|\$)?((?:\s*[+-]\s*\d*)*)\s*$/.exec(arg);
+  if (!m || (m[1] === undefined && m[2] === '')) return undefined;
+  let line = m[1] === undefined || m[1] === '.' ? current + 1 : m[1] === '$' ? count : Number(m[1]);
+  for (const [, sign, n] of (m[2] ?? '').matchAll(/([+-])\s*(\d*)/g)) line += (sign === '+' ? 1 : -1) * (n === '' ? 1 : Number(n));
+  return line >= 0 && line <= count ? line : undefined;
+}
+
+/**
+ * :m and :t. Move or copy lines `from`..`to` (0-based) below the first `address` lines.
+ * Copying a tab line duplicates the tab on write.
+ */
+export function moveLines(lines: string[], from: number, to: number, address: number, copy: boolean): string[] | string {
+  const block = lines.slice(from, to + 1);
+  if (copy) return [...lines.slice(0, address), ...block, ...lines.slice(address)];
+  if (address > from && address <= to) return 'E134: Cannot move a range of lines into itself';
+  if (address <= from) return [...lines.slice(0, address), ...block, ...lines.slice(address, from), ...lines.slice(to + 1)];
+  return [...lines.slice(0, from), ...lines.slice(to + 1, address), ...block, ...lines.slice(address)];
 }

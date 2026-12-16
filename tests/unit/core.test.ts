@@ -126,6 +126,30 @@ describe('plan', () => {
   });
 });
 
+describe('URL view', () => {
+  const urls = render(state, { urls: true, titles: false });
+  const write = (f: (lines: string[]) => string[]) =>
+    planBuffer(state, { ...urls, urlView: true }, f(urls.text.split('\n')).join('\n'));
+
+  it('renders each tab as its URL and round-trips', () => {
+    expect(urls.text.split('\n')[1]).toBe('/2 https://example.com/2');
+    const r = write((l) => l);
+    expect(r.ok && r.plan.changes).toEqual([]);
+  });
+
+  it('navigates an edited URL and rejects a broken one', () => {
+    const r = write((l) => l.map((x) => x.replace('example.com/2', 'example.org/2')));
+    expect(r.ok && r.plan.navigate).toEqual([{ tabId: 2, url: 'https://example.org/2' }]);
+    const bad = write((l) => l.map((x) => x.replace('https://example.com/2', 'oops')));
+    expect(!bad.ok && bad.errors[0]).toMatchObject({ line: 1, message: '"oops" is not a URL' });
+  });
+
+  it('closes, moves and duplicates tabs as in the other views', () => {
+    const r = write((l) => [l[0]!, l[5]!, l[1]!, l[1]!, l[2]!, l[3]!]);
+    expect(r.ok && r.plan.changes.map((c) => c.kind).sort()).toEqual(['close', 'duplicate', 'move']);
+  });
+});
+
 describe('URLs', () => {
   const shown = render(state);
   const withUrls = (f: (lines: string[]) => string[], current?: WindowState) =>

@@ -1,3 +1,4 @@
+import { viewOf, viewOptions, type View } from '../../src/core/render';
 import { applyLook, loadSettings, onSettingsChanged, saveSettings, type ConfirmMode, type Density, type OpenIn, type ThemeId } from '../../src/settings';
 import { SYSTEM_THEME, THEMES, themeById } from '../../src/themes';
 
@@ -95,14 +96,20 @@ async function main() {
     input.checked = input.value === settings.confirm;
     input.addEventListener('change', () => void saveSettings({ confirm: input.value as ConfirmMode }).then(() => say('Saved')));
   }
-  for (const [name, key] of [['urlsTab', 'tab'], ['urlsPopup', 'popup']] as const) {
-    const input = document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
-    input.checked = settings.showUrls[key];
-    input.addEventListener('change', async () => {
-      const current = await loadSettings();
-      await saveSettings({ showUrls: { ...current.showUrls, [key]: input.checked } });
-      say('Saved');
-    });
+  for (const [name, key] of [['viewTab', 'tab'], ['viewPopup', 'popup']] as const) {
+    const shown = viewOf({ urls: settings.showUrls[key], titles: settings.showTitles[key] });
+    for (const input of document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)) {
+      input.checked = input.value === shown;
+      input.addEventListener('change', async () => {
+        const current = await loadSettings();
+        const o = viewOptions(input.value as View);
+        await saveSettings({
+          showUrls: { ...current.showUrls, [key]: o.urls },
+          showTitles: { ...current.showTitles, [key]: o.titles ?? true },
+        });
+        say('Saved');
+      });
+    }
   }
   let timer: number | undefined;
   css.addEventListener('input', () => {

@@ -121,7 +121,12 @@ export async function group(sw: Worker, titles: string[], title: string, color =
 
 /** Types Vim keys into the editor. `<CR>` and `<Esc>` are pressed as keys. */
 export async function keys(page: Page, input: string) {
-  for (const part of input.split(/(<CR>|<Esc>|<C-l>)/).filter(Boolean)) {
+  const named: Record<string, string> = { '<Tab>': 'Tab', '<S-Tab>': 'Shift+Tab', '<C-n>': 'Control+n', '<C-p>': 'Control+p' };
+  for (const part of input.split(/(<CR>|<Esc>|<C-l>|<Tab>|<S-Tab>|<C-n>|<C-p>)/).filter(Boolean)) {
+    if (named[part]) {
+      await page.keyboard.press(named[part]);
+      continue;
+    }
     if (part === '<CR>') {
       await page.keyboard.press('Enter');
       // Let the Vim command line close before the next keys.

@@ -16,6 +16,8 @@ export interface Settings {
   density: Density;
   /** Show URLs when the editor opens, per kind of editor; `gd` toggles and remembers. */
   showUrls: Record<OpenIn, boolean>;
+  /** Show titles when the editor opens; `gD` toggles and remembers. Off with URLs on is the URL view. */
+  showTitles: Record<OpenIn, boolean>;
   /** 'simple': skip the dialog when nothing closes, opens or loads a new URL. */
   confirm: ConfirmMode;
   /** Whether help was shown on first use. */
@@ -28,6 +30,7 @@ export const DEFAULTS: Settings = {
   customCss: '',
   density: 'comfortable',
   showUrls: { tab: true, popup: false },
+  showTitles: { tab: true, popup: true },
   confirm: 'always',
   seenHelp: false,
 };
@@ -36,7 +39,9 @@ const KEY = 'settings';
 
 export async function loadSettings(): Promise<Settings> {
   const stored = (await chrome.storage.local.get(KEY))[KEY] as Partial<Settings> | undefined;
-  const settings = { ...DEFAULTS, ...stored, showUrls: { ...DEFAULTS.showUrls, ...stored?.showUrls } };
+  const settings = { ...DEFAULTS, ...stored, showUrls: { ...DEFAULTS.showUrls, ...stored?.showUrls },
+    showTitles: { ...DEFAULTS.showTitles, ...stored?.showTitles },
+  };
   if (settings.density !== 'compact') settings.density = 'comfortable';
   if (settings.confirm !== 'simple') settings.confirm = 'always';
   if (settings.theme !== SYSTEM_THEME.id && !themeById(settings.theme)) settings.theme = DEFAULTS.theme;

@@ -33,7 +33,7 @@ Chrome's global shortcuts take priority over page keys, and Vimium does not run 
 
 ## Settings and themes
 
-Stored in `chrome.storage.local`: open in tab or popup, theme, custom CSS, line spacing (comfortable or compact), whether URLs show (separately for tab and popup; `gd` changes it), whether simple writes skip the confirmation, and whether the first-run help was shown. All colours and sizes are CSS variables (`--tb-*`, defined in `src/styles/themes.css`); themes set them per `data-theme` on the root element, and the custom CSS is a `<style>` element applied after the theme. Open editors update live when settings change.
+Stored in `chrome.storage.local`: open in tab or popup, theme, custom CSS, line spacing (comfortable or compact), which view is used (titles, URLs or both; separately for tab and popup; `gd` and `gD` change it), whether simple writes skip the confirmation, and whether the first-run help was shown. All colours and sizes are CSS variables (`--tb-*`, defined in `src/styles/themes.css`); themes set them per `data-theme` on the root element, and the custom CSS is a `<style>` element applied after the theme. Open editors update live when settings change.
 
 ## Buffer format
 
@@ -46,9 +46,10 @@ Amazon cart               https://amazon.com/cart
 ```
 
 - One line per tab, in tab-strip order: title, a tab character, URL. The tab character is drawn as padding so URLs line up in a column; duplicate badges sit in that padding. Favicons are decorations.
-- `gd` (or `:set urls` / `:set nourls`) shows or hides URLs as one undoable rewrite of the text. Hidden URLs are not in the text at all, so search and substitution only see what is on screen. Hiding keeps URLs that were edited; their lines are marked `~`.
+- Three views: titles and URLs, titles only, URLs only. `gd` (or `:set urls` / `:set nourls`) shows or hides URLs, `gD` (or `:set titles` / `:set notitles`) titles; turning off the only field shown turns the other on. Switching is one undoable rewrite of the text, and a hidden field is not in the text at all, so search and substitution only see what is on screen. A field that was edited stays on its line in either view; lines with an edited URL are marked `~`.
+- In the URL view a line is `/id URL`, and the title is drawn after it in grey as a decoration that commands and search do not see. A changed line loads its URL on `:w`; text that is not a URL is an error. The view in use is read from the buffer's unedited lines, so undoing a switch also switches back; it is shown in the status line and remembered per kind of editor.
 - The editor is as wide as its longest line, between `--tb-min-width` and `--tb-max-width`, and centred. Titles pad to a common column as wide as the longest title, limited by the window (room is kept for URLs) and by `--tb-title-width` (80 characters); a longer title pushes its own URL further right, and lines wider than the window scroll sideways.
-- Each existing tab or group line starts with a hidden ID (`/123 ` for tab 123, `/g45 ` for group 45), concealed like in oil. The cursor never lands inside it; `b` at the start of a title continues to the previous line. Edits that cut into an ID, or type text in front of it, are refused, because a changed ID would point the line at another tab. Edits that take the whole line (`dd`, `cc`) are fine.
+- Each existing tab or group line starts with a hidden ID (`/123 ` for tab 123, `/g45 ` for group 45), concealed like in oil. The cursor never lands inside it; `b` at the start of a title continues to the previous line. Edits that cut into an ID, or type text in front of it, are refused, because a changed ID would point the line at another tab. Edits that take the whole line (`dd`, `cc`) are fine. An edit made of many changes, such as `:%s/1/2/g`, keeps the changes outside IDs and drops the rest, with a message saying how many.
 - A group is a header line `## Name (color)` followed by indented tab lines. An indented line belongs to the nearest header above it; an unindented line is ungrouped. Use `>>` and `<<` to move tabs in and out of a group.
 - Chrome groups are contiguous. If an unindented line sits between tabs of the same group, the group's tabs are gathered at the position of its first tab, so the unindented tab ends up before or after the group.
 - New lines are marked `+ new tab` or `new group` until written.
@@ -111,6 +112,8 @@ All of Vim's editing keys work through the CodeMirror Vim mode (counts, text obj
 | `:e!` | Discard changes and reload |
 | `g?`, `:h` | Help (also shown on first use) |
 | `gd` | Show or hide URLs |
+| `gD` | Show or hide titles (the URL view) |
+| `Tab`, `Ctrl-N`, `Ctrl-P` on the `:` line | Complete commands and arguments, with a list of matches and descriptions; with the list closed, `Ctrl-N`/`Ctrl-P` open it (unlike Vim, where they recall history; `Up`/`Down` do that) |
 | `:set nu`, `:set rnu` | Line numbers, relative line numbers |
 
 ## Commands that rewrite the buffer
@@ -122,6 +125,7 @@ These change only the text; the usual `:w` applies them. Each is one undo step.
 - `:dedup`: of tab lines whose URL (without fragment) repeats, keeps the pinned one, else the active one, else the first. With a range, only duplicates within it.
 
 - `:cleanurls`: removes tracking parameters (`utm_*`, `fbclid`, `gclid`, …) from URLs, writing the cleaned URL on the line even when URLs are hidden.
+- `:m {address}`, `:t {address}` / `:co`: move or copy the line (or range) below an address: `0`, `N`, `.`, `$`, optionally with `+n` / `-n`. Moving lines into themselves is refused (`E134`). Copied tab lines duplicate their tabs on `:w`.
 
 Tabs whose URL appears on more than one line are marked `dup ×N`; the mark updates as you edit.
 
@@ -162,5 +166,5 @@ Permissions: `tabs`, `tabGroups`, `favicon`, `storage` (settings, and the popup'
 ## Testing
 
 - Unit tests (Vitest) for render, parse, plan and the buffer rewrites; for the dialogs, messages and title column (`entrypoints/manager/ui.ts`); and, in jsdom, for the editor itself: Vim keys on URLs, hidden-ID protection, cursor clamping and decorations.
-- `@replit/codemirror-vim-core` is patched (`patches/`): its `iW`/`aW` looked for a word character first, so a WORD ending in a symbol, like most URLs, jumped to the next line.
+- `@replit/codemirror-vim-core` is patched (`patches/`): its `iW`/`aW` looked for a word character first, so a WORD ending in a symbol, like most URLs, jumped to the next line; and it read `:m0` as a command named `m0`, where Vim command names are letters only.
 - End-to-end tests (Playwright with Chromium and the built extension loaded): open tabs, drive the editor with Vim keys, write, and check the real tab state.

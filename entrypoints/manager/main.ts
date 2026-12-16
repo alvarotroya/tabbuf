@@ -14,7 +14,7 @@ import {
 import { Vim, getCM, vim } from '@replit/codemirror-vim';
 import { parseLine } from '../../src/core/parse';
 import { isSimple, planBuffer, readTabLine, rearrangedSince, type Change, type Plan } from '../../src/core/plan';
-import { render, type LineRef, type Rendered } from '../../src/core/render';
+import { render, viewOf, viewOptions, type LineRef, type Rendered, type View } from '../../src/core/render';
 import type { LineError, WindowState } from '../../src/core/types';
 import { applyPlan } from '../../src/browser/apply';
 import { POPUP_KEY, type PopupInfo, type PopupMessage } from '../../src/browser/popup';
@@ -22,16 +22,19 @@ import { readWindow } from '../../src/browser/state';
 import {
   cleanUrls,
   dedupLines,
+  detectView,
   duplicateKey,
   groupByDomain,
+  moveLines,
+  parseAddress,
   sortLines,
-  toggleUrls,
-  urlsShown,
+  switchView,
   type Lookup,
   type SortKey,
 } from '../../src/core/transforms';
 import { DEFAULTS, applyLook, loadSettings, onSettingsChanged, saveSettings, type Settings } from '../../src/settings';
 import { SYSTEM_THEME, THEMES, themeById } from '../../src/themes';
+import { complete, cycle, type Item } from './complete';
 import { bufferExtensions, contextField, setContext, type DecorationContext } from './decorations';
 import {
   appliedMessage,
@@ -60,11 +63,12 @@ let selfTabId: number | undefined;
 /** The state the buffer was last rendered from. */
 let base: WindowState;
 let rendered: Rendered;
-/** The buffer as rendered with URLs shown and hidden; either counts as unmodified. */
-let renderedTexts: [string, string] = ['', ''];
+/** The buffer as rendered in each view; any of them counts as unmodified. */
+let renderedTexts: string[] = [];
 let view: EditorView;
 let settings: Settings = DEFAULTS;
-let showUrls = true;
+/** The view last chosen; the buffer itself decides after an undo, see bufferView. */
+let chosenView: View = 'both';
 let numbers: 'off' | 'absolute' | 'relative' = 'off';
 const numbersCompartment = new Compartment();
 let mode = 'normal';
@@ -79,8 +83,15 @@ let fromTabId = Number(params.get('from')) || undefined;
 
 function isModified(): boolean {
   const text = view.state.doc.toString();
-  return text !== renderedTexts[0] && text !== renderedTexts[1];
+  return !renderedTexts.includes(text);
 }
+
+/** The view the buffer is in, which follows undo and redo of a view switch. */
+function bufferView(): View {
+  return view ? detectView(view.state.doc.toString().split('\n'), rendered, chosenView) : chosenView;
+}
+
+const VIEW_NAMES: Record<View, string> = { both: 'titles+urls', titles: 'titles', urls: 'urls' };
 
 function showMessage(text: string, kind: 'info' | 'error' = 'info') {
   messageEl.textContent = text;
@@ -91,16 +102,18 @@ function showMessage(text: string, kind: 'info' | 'error' = 'info') {
 /** Counts for the status line: duplicate lines and lines whose URL was edited. */
 function bufferStats(): { dup: number; edited: number } {
   const doc = view.state.doc;
+  const urlView = bufferView() === 'urls';
   const counts = new Map<string, number>();
   let edited = 0;
   for (let i = 1; i <= doc.lines; i++) {
     const pl = parseLine(doc.line(i).text, i - 1);
     if ('message' in pl || pl.kind !== 'tab') continue;
     if (pl.id !== undefined) {
-      const read = readTabLine(pl, rendered.titles.get(pl.id) ?? '', rendered.urls.get(pl.id));
+      const read = readTabLine(pl, rendered.titles.get(pl.id) ?? '', rendered.urls.get(pl.id), urlView);
       if (!('message' in read) && read.url !== undefined) edited++;
     }
-    const url = pl.url || (pl.id !== undefined ? base.tabs.find((t) => t.id === pl.id)?.url : undefined);
+    const lineUrl = urlView && pl.id !== undefined && rendered.urls.has(pl.id) ? pl.title : undefined;
+    const url = pl.url || lineUrl || (pl.id !== undefined ? base.tabs.find((t) => t.id === pl.id)?.url : undefined);
     if (url) counts.set(duplicateKey(url), (counts.get(duplicateKey(url)) ?? 0) + 1);
   }
   let dup = 0;
@@ -123,8 +136,9 @@ function updateBar() {
   left.append(span(mode.toUpperCase(), `tb-mode tb-mode-${mode.split(' ')[0]}`));
   left.append(span(isModified() ? 'tabbuf [+]' : 'tabbuf', 'tb-name'));
   if (stale) left.append(span('window changed · Ctrl-L reloads', 'tb-stale'));
+  left.append(span(VIEW_NAMES[bufferView()], 'tb-view'));
   const hints = span('', 'tb-hints');
-  hints.innerHTML = '<kbd>:w</kbd> apply · <kbd>q</kbd> close · <kbd>gd</kbd> URLs · <kbd>g?</kbd> help';
+  hints.innerHTML = '<kbd>:w</kbd> apply · <kbd>q</kbd> close · <kbd>gd</kbd> URLs · <kbd>gD</kbd> titles · <kbd>g?</kbd> help';
   left.append(hints);
   const parts = [plural(base.tabs.length, 'tab'), plural(groups, 'group')];
   if (dup) parts.push(`${dup} dup`);
@@ -163,6 +177,7 @@ function context(errors: LineError[] = view?.state.field(contextField).errors ??
     urls: rendered.urls,
     errors,
     titleWidth: titleWidth(),
+    view: bufferView(),
   };
 }
 
@@ -197,8 +212,9 @@ const relativeNumbers = EditorView.updateListener.of((u) => {
   if (before !== after) queueMicrotask(() => setNumbers('relative'));
 });
 
-function refused() {
-  showMessage('Refused: that edit would change a hidden tab id and point the line at another tab', 'error');
+function refused(dropped: number, kept: number) {
+  if (kept === 0) showMessage('Refused: that edit would change a hidden tab id and point the line at another tab', 'error');
+  else showMessage(`Skipped ${plural(dropped, 'change')} inside hidden tab ids; made the other ${kept}`, 'error');
 }
 
 /** Tab id on the cursor line, or undefined. */
@@ -295,11 +311,11 @@ async function reload({ fresh = false, keepTab }: { fresh?: boolean; keepTab?: n
     const active = fromTabId ?? next.tabs.find((t) => t.active)?.id;
     at = { ref: active === undefined ? undefined : { kind: 'tab', id: active }, line: 0 };
   }
-  // Keep whether URLs are shown, as toggled or undone in the buffer.
-  if (view && !fresh && view.state.doc.length > 0) showUrls = urlsShown(view.state.doc.toString().split('\n'), rendered.urls);
+  // Keep the view, as switched or undone in the buffer.
+  if (view && !fresh && view.state.doc.length > 0) chosenView = bufferView();
   base = next;
-  renderedTexts = [render(base, { urls: true }).text, render(base, { urls: false }).text];
-  rendered = render(base, { urls: showUrls });
+  renderedTexts = (['both', 'titles', 'urls'] as const).map((v) => render(base, viewOptions(v)).text);
+  rendered = render(base, viewOptions(chosenView));
   stale = false;
   const line = lineOf(rendered, at);
 
@@ -415,7 +431,7 @@ async function write(force = false): Promise<boolean> {
       showMessage('The window was closed', 'error');
       return false;
     }
-    const result = planBuffer(base, rendered, view.state.doc.toString(), current);
+    const result = planBuffer(base, { ...rendered, urlView: bufferView() === 'urls' }, view.state.doc.toString(), current);
     if (!result.ok) {
       const { errors } = result;
       view.dispatch({ effects: setContext.of(context(errors)) });
@@ -513,20 +529,39 @@ function showHelp() {
   );
 }
 
-/** Show or hide URLs as one undoable edit; lines with an edited URL keep it. */
-function setUrls(show: boolean) {
-  const lines = view.state.doc.toString().split('\n');
-  showUrls = show;
-  rendered = render(base, { urls: show });
+const VIEW_MESSAGES: Record<View, string> = {
+  both: 'Titles and URLs. Edit a URL and :w to load it',
+  titles: 'Titles only (gd shows URLs)',
+  urls: 'URLs only: commands and search see only URLs. Titles are shown for reference (gD shows them as text)',
+};
+
+/** Switch views as one undoable edit; a field that was edited stays on its line. */
+function setView(next: View) {
+  const from = bufferView();
+  chosenView = next;
+  rendered = render(base, viewOptions(next));
+  if (next !== from) rewrite((lines) => ({ lines: switchView(lines, rendered, from, next), message: '' }));
   view.dispatch({ effects: setContext.of(context()) });
-  rewrite(() => ({ lines: toggleUrls(lines, rendered.urls, show), message: '' }));
-  showMessage(show ? 'URLs shown. Edit one and :w to load it' : 'URLs hidden');
+  updateBar();
+  showMessage(VIEW_MESSAGES[next]);
   const key = isPopup ? 'popup' : 'tab';
-  void saveSettings({ showUrls: { ...settings.showUrls, [key]: show } });
+  const o = viewOptions(next);
+  void saveSettings({
+    showUrls: { ...settings.showUrls, [key]: o.urls },
+    showTitles: { ...settings.showTitles, [key]: o.titles },
+  });
 }
 
-function toggleUrlsCommand() {
-  setUrls(!urlsShown(view.state.doc.toString().split('\n'), rendered.urls));
+/** Turn URLs or titles on or off; turning off the only field shown turns the other on. */
+function setField(field: 'urls' | 'titles', on: boolean) {
+  const o = viewOptions(bufferView());
+  const next = { urls: o.urls, titles: o.titles ?? true, [field]: on };
+  if (!next.urls && !next.titles) next[field === 'urls' ? 'titles' : 'urls'] = true;
+  setView(viewOf(next));
+}
+
+function toggleField(field: 'urls' | 'titles') {
+  setField(field, !viewOptions(bufferView())[field]);
 }
 
 const lookup: Lookup = (id) => {
@@ -595,20 +630,42 @@ function defineVimCommands() {
   });
   Vim.defineEx('cleanurls', 'cleanu', (_cm, p) => {
     const [from, to] = range(p);
+    const v = bufferView();
     rewrite((lines) => {
-      const r = cleanUrls(lines, from, to ?? lines.length - 1, lookup);
+      const r = cleanUrls(lines, from, to ?? lines.length - 1, lookup, v);
       return {
         lines: r.lines,
         message: r.changed ? `Removed tracking parameters from ${plural(r.changed, 'URL')}. :w to load them` : 'No tracking parameters',
       };
     });
   });
+  const moveOrCopy = (copy: boolean) => (cm: { getCursor(): { line: number } }, p: { line?: number; lineEnd?: number; argString?: string }) => {
+    const count = view.state.doc.lines;
+    const from = p.line ?? cm.getCursor().line;
+    const to = p.lineEnd ?? from;
+    const address = parseAddress(p.argString ?? '', cm.getCursor().line, count);
+    if (address === undefined) return showMessage(`E14: Invalid address. Usage: :${copy ? 't' : 'm'} 0 | N | . | $ | +N | -N`, 'error');
+    rewrite((lines) => {
+      const out = moveLines(lines, from, to, address, copy);
+      if (typeof out === 'string') {
+        showMessage(out, 'error');
+        return { lines, message: '' };
+      }
+      const n = to - from + 1;
+      return { lines: out, message: copy ? `${plural(n, 'line')} copied. :w to duplicate the tabs` : `${plural(n, 'line')} moved` };
+    });
+  };
+  Vim.defineEx('move', 'm', moveOrCopy(false));
+  Vim.defineEx('copy', 'co', moveOrCopy(true));
+  Vim.defineEx('t', 't', moveOrCopy(true));
   Vim.defineEx('help', 'h', () => showHelp());
-  Vim.defineOption('urls', undefined, 'boolean', [], (value?: boolean, cm?: unknown) => {
-    if (value === undefined) return urlsShown(view.state.doc.toString().split('\n'), rendered.urls);
-    if (cm) setUrls(value);
-    return undefined;
-  });
+  for (const field of ['urls', 'titles'] as const) {
+    Vim.defineOption(field, undefined, 'boolean', [], (value?: boolean, cm?: unknown) => {
+      if (value === undefined) return viewOptions(bufferView())[field] !== false;
+      if (cm) setField(field, value);
+      return undefined;
+    });
+  }
   Vim.defineOption('number', undefined, 'boolean', ['nu'], (value?: boolean, cm?: unknown) => {
     if (value === undefined) return numbers === 'absolute';
     if (cm) setNumbers(value ? 'absolute' : numbers === 'absolute' ? 'off' : numbers);
@@ -636,7 +693,8 @@ function defineVimCommands() {
   Vim.defineAction('tbGoToTab', () => void goToTab());
   Vim.defineAction('tbClose', () => close());
   Vim.defineAction('tbHelp', () => showHelp());
-  Vim.defineAction('tbToggleUrls', () => toggleUrlsCommand());
+  Vim.defineAction('tbToggleUrls', () => toggleField('urls'));
+  Vim.defineAction('tbToggleTitles', () => toggleField('titles'));
   Vim.defineAction('tbReload', () => {
     if (isModified()) showMessage('Unsaved changes. Use :e! to discard them and reload', 'error');
     else void reload().then(() => showMessage('Reloaded'));
@@ -645,7 +703,90 @@ function defineVimCommands() {
   Vim.mapCommand('q', 'action', 'tbClose', {}, { context: 'normal' });
   Vim.mapCommand('g?', 'action', 'tbHelp', {}, { context: 'normal' });
   Vim.mapCommand('gd', 'action', 'tbToggleUrls', {}, { context: 'normal' });
+  Vim.mapCommand('gD', 'action', 'tbToggleTitles', {}, { context: 'normal' });
   Vim.mapCommand('<C-l>', 'action', 'tbReload', {}, { context: 'normal' });
+}
+
+/**
+ * Tab, Shift-Tab, Ctrl-N and Ctrl-P complete commands and arguments on the `:` line, with the
+ * matches in a list above it. Esc closes the list and restores what was typed.
+ */
+function setupCompletion() {
+  const list = document.createElement('div');
+  list.className = 'tb-complete';
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-label', 'Completions');
+  list.hidden = true;
+  document.body.append(list);
+  const themes = [SYSTEM_THEME.id, ...THEMES.map((t) => t.id)];
+  let state: { input: HTMLInputElement; typed: string; head: string; items: Item[]; index: number } | undefined;
+
+  const hide = () => {
+    state = undefined;
+    list.hidden = true;
+  };
+  const draw = () => {
+    if (!state) return hide();
+    list.replaceChildren(
+      ...state.items.map((item, i) => {
+        const row = document.createElement('div');
+        row.setAttribute('role', 'option');
+        row.setAttribute('aria-selected', String(i === state!.index));
+        const name = document.createElement('span');
+        name.className = 'tb-complete-name';
+        name.textContent = item.value;
+        const desc = document.createElement('span');
+        desc.className = 'tb-complete-desc';
+        desc.textContent = item.description;
+        row.append(name, desc);
+        return row;
+      }),
+    );
+    const panel = state.input.closest('.cm-panels') ?? state.input;
+    const rect = state.input.getBoundingClientRect();
+    list.style.left = `${Math.max(rect.left - 12, 4)}px`;
+    list.style.bottom = `${window.innerHeight - panel.getBoundingClientRect().top + 4}px`;
+    list.hidden = false;
+    list.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+  };
+
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      const input = e.target as HTMLInputElement;
+      if (input.tagName !== 'INPUT' || !input.closest('.cm-vim-panel')) return;
+      // The prompt is a span holding the prefix as text, then the input: `:` for commands, `/` for search.
+      if (input.parentElement?.textContent?.trim() !== ':') return;
+      const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
+      const step = e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey ? (e.shiftKey ? -1 : 1) : ctrl && e.key === 'n' ? 1 : ctrl && e.key === 'p' ? -1 : 0;
+      if (step !== 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!state || state.input !== input) {
+          const r = complete(input.value, themes);
+          if (r.items.length === 0) return hide();
+          if (r.items.length === 1) {
+            input.value = r.head + r.items[0]!.value;
+            return hide();
+          }
+          state = { input, typed: input.value, ...r, index: -1 };
+          input.addEventListener('blur', hide, { once: true });
+        }
+        state.index = cycle(state.index, state.items.length, step);
+        input.value = state.index === -1 ? state.typed : state.head + state.items[state.index]!.value;
+        draw();
+        return;
+      }
+      if (e.key === 'Escape' && state) {
+        e.preventDefault();
+        e.stopPropagation();
+        input.value = state.typed;
+        return hide();
+      }
+      if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) hide();
+    },
+    true,
+  );
 }
 
 function watchWindow() {
@@ -683,7 +824,8 @@ function watchWindow() {
 async function main() {
   settings = await loadSettings();
   applyLook(settings);
-  showUrls = settings.showUrls[isPopup ? 'popup' : 'tab'];
+  const key = isPopup ? 'popup' : 'tab';
+  chosenView = viewOf({ urls: settings.showUrls[key], titles: settings.showTitles[key] });
   onSettingsChanged((next) => {
     settings = next;
     applyLook(next);
@@ -694,6 +836,7 @@ async function main() {
   selfTabId = self?.windowId === windowId ? self.id : undefined;
   popupWindowId = self?.windowId;
   defineVimCommands();
+  setupCompletion();
   await reload();
   view.focus();
   watchWindow();

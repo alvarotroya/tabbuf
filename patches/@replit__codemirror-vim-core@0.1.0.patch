@@ -1,5 +1,5 @@
 diff --git a/vim.js b/vim.js
-index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..406b57703c3cb5b6bf17ec094ea90cb81aa2c945 100644
+index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..761acb22fbc7b9956f233af3365b297fb245a3e9 100644
 --- a/vim.js
 +++ b/vim.js
 @@ -4034,7 +4034,8 @@ export function initVim(CM) {
@@ -12,3 +12,13 @@ index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..406b57703c3cb5b6bf17ec094ea90cb8
      if (innerWord && /\s/.test(line.charAt(idx))) {
        test = function(/** @type {string} */ ch) { return /\s/.test(ch); };
      } else {
+@@ -5723,7 +5724,8 @@ export function initVim(CM) {
+ 
+       inputStream.eatSpace();
+       // Parse command name.
+-      var commandMatch = inputStream.match(/^(\w+|!!|@@|[!#&*<=>@~])/);
++      // Command names are letters only, so :m0 is :m with address 0, as in Vim.
++      var commandMatch = inputStream.match(/^([a-zA-Z]+|\w+|!!|@@|[!#&*<=>@~])/);
+       if (commandMatch) {
+         result.commandName = commandMatch[1];
+       } else {

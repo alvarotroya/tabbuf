@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanUrl, cleanUrls, dedupLines, domainOf, groupByDomain, sortLines, toggleUrls, urlsShown, type TabInfo } from '../../src/core/transforms';
+import { cleanUrl, cleanUrls, dedupLines, domainOf, groupByDomain, sortLines, detectView, switchView, moveLines, parseAddress, type TabInfo } from '../../src/core/transforms';
 
 const tabs: Record<number, TabInfo> = {
   1: { url: 'https://mail.example.com/', pinned: true, active: false },
@@ -83,22 +83,39 @@ describe('dedupLines', () => {
   });
 });
 
-describe('URL toggle', () => {
-  const urls = new Map([
-    [2, 'https://github.com/b'],
-    [3, 'https://www.github.com/a'],
-  ]);
-  const shown = ['/2 Beta\thttps://github.com/b', '## G (blue)', '    /3 alpha\thttps://edited.com/', 'new.com'];
+describe('view switching', () => {
+  const f = {
+    titles: new Map([
+      [2, 'Beta'],
+      [3, 'alpha'],
+      [4, 'https://same.com/'],
+    ]),
+    urls: new Map([
+      [2, 'https://github.com/b'],
+      [3, 'https://www.github.com/a'],
+      [4, 'https://same.com/'],
+    ]),
+  };
+  const both = ['/2 Beta\thttps://github.com/b', '## G (blue)', '    /3 alpha\thttps://edited.com/', 'new.com'];
 
   it('hides unedited URLs and keeps edited ones', () => {
-    const hidden = toggleUrls(shown, urls, false);
-    expect(hidden).toEqual(['/2 Beta', '## G (blue)', '    /3 alpha\thttps://edited.com/', 'new.com']);
-    expect(urlsShown(hidden, urls)).toBe(false);
-    expect(urlsShown(shown, urls)).toBe(true);
+    const titles = switchView(both, f, 'both', 'titles');
+    expect(titles).toEqual(['/2 Beta', '## G (blue)', '    /3 alpha\thttps://edited.com/', 'new.com']);
+    expect(switchView(titles, f, 'titles', 'both')).toEqual(both);
   });
 
-  it('shows URLs again without duplicating edited ones', () => {
-    expect(toggleUrls(toggleUrls(shown, urls, false), urls, true)).toEqual(shown.map((l, i) => (i === 0 ? l : l)));
+  it('shows only URLs, keeping edited titles and edited URLs', () => {
+    const urls = switchView(['/2 Beta\thttps://github.com/b', '/3 alphabet\thttps://www.github.com/a', '/4 https://same.com/'], f, 'both', 'urls');
+    expect(urls).toEqual(['/2 https://github.com/b', '/3 alphabet\thttps://www.github.com/a', '/4 https://same.com/']);
+    expect(switchView(['/2 https://edited.com/'], f, 'urls', 'titles')).toEqual(['/2 Beta\thttps://edited.com/']);
+    expect(switchView(['/2 https://github.com/b'], f, 'urls', 'both')).toEqual(['/2 Beta\thttps://github.com/b']);
+  });
+
+  it('reads the view from unedited lines, so it follows undo', () => {
+    expect(detectView(both, f, 'urls')).toBe('both');
+    expect(detectView(['/4 https://same.com/', '/2 Beta'], f, 'both')).toBe('titles');
+    expect(detectView(['/2 https://github.com/b'], f, 'both')).toBe('urls');
+    expect(detectView(['/4 https://same.com/'], f, 'urls')).toBe('urls');
   });
 });
 
@@ -113,5 +130,36 @@ describe('cleanUrls', () => {
     const r = cleanUrls(['/1 A', '/1 A\thttps://a.com/?gclid=1', 'b.com/?utm_x=1'], 0, 2, (id) => t[id]);
     expect(r.lines).toEqual(['/1 A\thttps://a.com/', '/1 A\thttps://a.com/', 'https://b.com/']);
     expect(r.changed).toBe(3);
+  })
+
+  it('replaces the URL in the URL view instead of adding a title', () => {
+    const t: Record<number, TabInfo> = { 1: { url: 'https://a.com/?utm_medium=m', pinned: false, active: false } };
+    expect(cleanUrls(['/1 https://a.com/?utm_medium=m&x=1'], 0, 0, (id) => t[id], 'urls').lines).toEqual(['/1 https://a.com/?x=1']);
+  });;
+});
+
+describe(':m and :t', () => {
+  const l = ['a', 'b', 'c', 'd', 'e'];
+
+  it('reads addresses like Vim', () => {
+    expect(['0', '3', '.', '$', '+2', '-1', '.+1', '$-1', '+', ''].map((a) => parseAddress(a, 2, 5))).toEqual([0, 3, 3, 5, 5, 2, 4, 4, 4, undefined]);
+    expect(parseAddress('6', 0, 5)).toBeUndefined();
+    expect(parseAddress('-2', 0, 5)).toBeUndefined();
+  });
+
+  it('moves lines up, down and to the top', () => {
+    expect(moveLines(l, 3, 4, 0, false)).toEqual(['d', 'e', 'a', 'b', 'c']);
+    expect(moveLines(l, 0, 1, 5, false)).toEqual(['c', 'd', 'e', 'a', 'b']);
+    expect(moveLines(l, 1, 1, 3, false)).toEqual(['a', 'c', 'b', 'd', 'e']);
+    expect(moveLines(l, 1, 2, 3, false)).toEqual(l);
+  });
+
+  it('refuses to move lines into themselves', () => {
+    expect(moveLines(l, 1, 3, 2, false)).toMatch(/E134/);
+  });
+
+  it('copies lines below the address', () => {
+    expect(moveLines(l, 0, 0, 0, true)).toEqual(['a', 'a', 'b', 'c', 'd', 'e']);
+    expect(moveLines(l, 1, 2, 5, true)).toEqual([...l, 'b', 'c']);
   });
 });

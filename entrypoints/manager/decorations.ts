@@ -1,8 +1,8 @@
-import { EditorSelection, EditorState, StateEffect, StateField, type Extension, type Range, type Text } from '@codemirror/state';
+import { EditorSelection, EditorState, StateEffect, StateField, Transaction, type Extension, type Range, type Text } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { parseLine } from '../../src/core/parse';
 import { readTabLine } from '../../src/core/plan';
-import { URL_SEP } from '../../src/core/render';
+import { URL_SEP, type View } from '../../src/core/render';
 import { duplicateKey } from '../../src/core/transforms';
 import type { GroupState, LineError, TabState } from '../../src/core/types';
 
@@ -16,6 +16,8 @@ export interface DecorationContext {
   errors: LineError[];
   /** Widest title before the URL column, in characters. */
   titleWidth: number;
+  /** Which fields the buffer shows; in the URL view titles are drawn as read-only text. */
+  view?: View;
 }
 
 export const setContext = StateEffect.define<DecorationContext>();
@@ -142,6 +144,11 @@ const BADGE_WIDTH = 10;
 const urlMark = Decoration.mark({ class: 'tb-url-text' });
 const GAP = 3;
 
+/** In the URL view, an existing tab line without a URL field shows only its URL. */
+function urlOnly(pl: { id?: number; url?: string }, ctx: DecorationContext): boolean {
+  return ctx.view === 'urls' && pl.id !== undefined && pl.url === undefined && ctx.urls.has(pl.id);
+}
+
 export function build(doc: Text, ctx: DecorationContext): DecorationSet {
   const ranges: Range<Decoration>[] = [];
   const builder = { add: (from: number, to: number, d: Decoration) => ranges.push(d.range(from, to)) };
@@ -160,7 +167,7 @@ export function build(doc: Text, ctx: DecorationContext): DecorationSet {
       const indent = text.length - text.trimStart().length;
       titleColumn = Math.max(titleColumn, Math.min(indent + pl.title.length, ctx.titleWidth));
     }
-    const url = pl.url || (pl.id !== undefined ? ctx.tabs.get(pl.id)?.url : undefined);
+    const url = pl.url || (pl.id !== undefined ? (urlOnly(pl, ctx) ? pl.title : ctx.tabs.get(pl.id)?.url) : undefined);
     if (!url) continue;
     const key = duplicateKey(url);
     keyOfLine.set(i, key);
@@ -180,7 +187,7 @@ export function build(doc: Text, ctx: DecorationContext): DecorationSet {
     let edited = false;
     let note: [string, string] | undefined;
     if (tabLine && tabLine.id !== undefined && !error) {
-      const read = readTabLine(tabLine, ctx.titles.get(tabLine.id) ?? '', ctx.urls.get(tabLine.id));
+      const read = readTabLine(tabLine, ctx.titles.get(tabLine.id) ?? '', ctx.urls.get(tabLine.id), ctx.view === 'urls');
       if ('message' in read) note = [read.message, 'tb-warn-note'];
       else {
         edited = read.url !== undefined;
@@ -232,11 +239,18 @@ export function build(doc: Text, ctx: DecorationContext): DecorationSet {
     } else if (badge) {
       builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(badge, 'tb-dup tb-dup-end'), side: 1 }));
     }
+    if (tabLine && urlOnly(tabLine, ctx)) {
+      if (edited && prefix && prefix.to < line.to) builder.add(prefix.to, line.to, urlMark);
+      const title = ctx.titles.get(tabLine.id!) ?? '';
+      if (title !== ctx.urls.get(tabLine.id!)) {
+        builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(title, 'tb-ghost-title'), side: 2 }));
+      }
+    }
 
     if (error) {
-      builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(error, 'tb-error-note'), side: 2 }));
+      builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(error, 'tb-error-note'), side: 3 }));
     } else if (note) {
-      builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(note[0], note[1]), side: 2 }));
+      builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(note[0], note[1]), side: 3 }));
     } else if (isNew) {
       const text = isHeader ? 'new group' : 'new tab';
       builder.add(line.to, line.to, Decoration.widget({ widget: new NoteWidget(text, 'tb-url tb-new-note'), side: 2 }));
@@ -319,34 +333,48 @@ const clampCursor = EditorView.updateListener.of((u) => {
  * tab. Edits that take the whole id with the rest of the line (`dd`, `cc`, `:d`) are fine,
  * as are undo and redo.
  */
-export function protectIds(onRefused: () => void): Extension {
+/** Whether a change would alter or hide a hidden id. */
+function hitsId(doc: Text, from: number, to: number, text: string): boolean {
+  const first = doc.lineAt(from).number;
+  const last = doc.lineAt(to).number;
+  for (let n = first; n <= last; n++) {
+    const line = doc.line(n);
+    const prefix = prefixRange(line.text, line.from);
+    if (!prefix) continue;
+    const touches = from < prefix.to && to > prefix.from;
+    const inside = from > prefix.from && from < prefix.to;
+    const wholeLine = from <= prefix.from && to >= line.to;
+    // Text typed right before the id would hide it, unless it is indentation or whole lines.
+    const before = from >= line.from && from <= prefix.from && to === from && text !== '' && !/^\s*$|\n$/.test(text);
+    if (((touches || inside) && !wholeLine) || before) return true;
+  }
+  return false;
+}
+
+/**
+ * Keep edits away from hidden ids. A single edit that would change one is refused. An edit
+ * made of many changes, such as a substitution over the buffer, keeps the changes outside
+ * ids and drops the rest. `onRefused` gets the number dropped and kept.
+ */
+export function protectIds(onRefused: (dropped: number, kept: number) => void): Extension {
   return EditorState.transactionFilter.of((tr) => {
     if (!tr.docChanged || tr.isUserEvent('undo') || tr.isUserEvent('redo')) return tr;
     const doc = tr.startState.doc;
-    let refused = false;
+    const kept: { from: number; to: number; insert: string }[] = [];
+    let dropped = 0;
     tr.changes.iterChanges((from, to, _fromB, _toB, inserted) => {
-      if (refused) return;
-      const text = inserted.toString();
-      const first = doc.lineAt(from).number;
-      const last = doc.lineAt(to).number;
-      for (let n = first; n <= last && !refused; n++) {
-        const line = doc.line(n);
-        const prefix = prefixRange(line.text, line.from);
-        if (!prefix) continue;
-        const touches = from < prefix.to && to > prefix.from;
-        const inside = from > prefix.from && from < prefix.to;
-        const wholeLine = from <= prefix.from && to >= line.to;
-        // Text typed right before the id would hide it, unless it is indentation or whole lines.
-        const before = from >= line.from && from <= prefix.from && to === from && text !== '' && !/^\s*$|\n$/.test(text);
-        if (((touches || inside) && !wholeLine) || before) refused = true;
-      }
+      const insert = inserted.toString();
+      if (hitsId(doc, from, to, insert)) dropped++;
+      else kept.push({ from, to, insert });
     });
-    if (!refused) return tr;
-    queueMicrotask(onRefused);
-    return [];
+    if (dropped === 0) return tr;
+    queueMicrotask(() => onRefused(dropped, kept.length));
+    if (kept.length === 0) return [];
+    const event = tr.annotation(Transaction.userEvent);
+    return { changes: kept, ...(event ? { userEvent: event } : {}) };
   });
 }
 
-export function bufferExtensions(onRefused: () => void): Extension {
+export function bufferExtensions(onRefused: (dropped: number, kept: number) => void): Extension {
   return [contextField, decorations, clampCursor, protectIds(onRefused)];
 }
