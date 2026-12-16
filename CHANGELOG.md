@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/alvarotroya/tabspoon/compare/v0.2.0...v0.3.0) (2026-12-16)
+
+
+### Features
+
+* support Firefox desktop ([#25](https://github.com/alvarotroya/tabspoon/issues/25)) ([06485cf](https://github.com/alvarotroya/tabspoon/commit/06485cf85b5b306f6d01cbbec4fd6ceede28dee8))
+
+
+### Bug Fixes
+
+* clear the Biome warnings and three accessibility issues ([#23](https://github.com/alvarotroya/tabspoon/issues/23)) ([42b3d7d](https://github.com/alvarotroya/tabspoon/commit/42b3d7dfa852575d1dfcf3355cd91071a85544c5))
+* nine bugs from a code review and manual testing ([#38](https://github.com/alvarotroya/tabspoon/issues/38)) ([3e9a487](https://github.com/alvarotroya/tabspoon/commit/3e9a4874fa60a5a3cc086c9481776bd251b2b52d))
+
 ## [0.2.0](https://github.com/alvarotroya/tabspoon/compare/v0.1.0...v0.2.0) (2026-12-16)
 
 
