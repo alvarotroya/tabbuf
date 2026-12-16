@@ -50,7 +50,7 @@ function newFields(
   if (l.id !== undefined) {
     const info = base.nodes.get(l.id)!;
     if (info.separator) return { line: l.line, message: 'A separator cannot be copied; move the line instead' };
-    if (info.folder) return folderName(l.text) ? { title: folderName(l.text) } : { line: l.line, message: NAMELESS_FOLDER };
+    if (info.folder) return folderName(l.text) || !info.title ? { title: folderName(l.text) } : { line: l.line, message: NAMELESS_FOLDER };
     const f = splitFields(l.text);
     if (f.url !== undefined) return { title: f.title, url: f.url };
     if (normalizeUrl(f.title) && !/\s/.test(f.title) && f.title !== info.title) return { title: info.title, url: f.title };
