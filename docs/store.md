@@ -49,7 +49,7 @@ Managing the tabs, tab groups and bookmarks of the browser with a keyboard-drive
 
 ## Assets still needed
 
-- 128×128 icon: `public/icon/128.png` (done)
+- 128×128 icon: `public/icon/128.png`, rendered from `scripts/icon.svg` by `pnpm icons` (done)
 - At least one 1280×800 screenshot: `pnpm media` writes five to `store/screenshots/`
 - Optional 440×280 promotional tile
 - Privacy policy URL: host `PRIVACY.md` somewhere public
