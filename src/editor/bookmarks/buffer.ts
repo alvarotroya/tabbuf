@@ -1,12 +1,14 @@
 import type { EditorState, Extension } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { getCM } from '@replit/codemirror-vim';
-import { applyBookmarkPlan, readBookmarks, storageJournal, type BookmarksApi } from '../../browser/bookmarks';
+import { hasBookmarks, requestBookmarks } from '../../browser/platform';
+import { applyBookmarkPlan, readBookmarks, storageJournal, watchBookmarks, type BookmarksApi } from '../../browser/bookmarks';
 import { exportHtml } from '../../core/bookmarks/export';
 import { restoreEntry } from '../../core/bookmarks/journal';
 import { isNewFolder, parseBookmarkLine } from '../../core/bookmarks/parse';
 import { planBookmarks, type BookmarkPlan, type BookmarkSection } from '../../core/bookmarks/plan';
-import { BOOKMARK_PREFIX, renderBookmarks } from '../../core/bookmarks/render';
+import { renderBookmarks } from '../../core/bookmarks/render';
+import { BOOKMARK_LINES, bookmarkIdOf } from '../../core/ids';
 import { cleanBookmarkUrls, dedupBookmarkLines, sortBookmarkLines, type BookmarkSortKey } from '../../core/bookmarks/transforms';
 import { findFolder, findNode } from '../../core/bookmarks/tree';
 import type { BookmarkNode, RenderedBookmarks, TabLookup } from '../../core/bookmarks/types';
@@ -42,10 +44,8 @@ export interface BookmarkEnv {
 
 const api = () => chrome.bookmarks as unknown as BookmarksApi;
 const SECTIONS: BookmarkSection[] = ['Create', 'Move', 'Rename', 'Change URL', 'Delete'];
-const BOOKMARK_ID_LINE = /^(\s*\/b(\d+) )(.*)$/;
-
 /** Fold folders below the top level when the buffer first opens. */
-const DEEP_FOLDER = /^ {4,}\/b\d+ .*\/$/;
+const isDeepFolder = (line: string) => /^ {4,}/.test(line) && line.endsWith('/') && bookmarkIdOf(line) !== undefined;
 
 export class BookmarkBuffer {
   tree?: BookmarkNode;
@@ -58,6 +58,8 @@ export class BookmarkBuffer {
   busy = false;
   private importing = false;
   private listening = false;
+  /** The bookmarks permission is held, as last checked. */
+  private granted = false;
   /** The journal entry put back with :undowrite, dropped once written. */
   private restoring?: number;
   /** The buffer's state while the tab buffer is on screen. */
@@ -89,37 +91,36 @@ export class BookmarkBuffer {
   bufferView(): View {
     const s = this.state();
     if (!s || !this.base) return this.chosenView;
-    return detectView(s.doc.toString().split('\n'), this.base, this.chosenView, BOOKMARK_ID_LINE);
+    return detectView(s.doc.toString().split('\n'), this.base, this.chosenView, BOOKMARK_LINES);
   }
 
   context(errors: LineError[] = []): BookmarkContext {
     return { base: this.base, view: this.bufferView(), errors, titleWidth: this.env.titleWidth(), tabs: this.env.tabs };
   }
 
-  /** Ask for the bookmarks permission; it must run soon after a key press. */
-  async permitted(): Promise<boolean> {
-    const permission = { permissions: ['bookmarks'] as chrome.runtime.ManifestPermission[] };
-    if (await chrome.permissions.contains(permission)) return true;
-    try {
-      return await chrome.permissions.request(permission);
-    } catch {
-      return false;
-    }
+  /**
+   * Read the tree for `:e bookmarks/` completion before the buffer is opened, if the
+   * permission is already held. Never asks for it.
+   */
+  async peek(): Promise<void> {
+    this.granted = await hasBookmarks();
+    if (this.loaded || !this.granted) return;
+    this.tree = await readBookmarks(api());
+  }
+
+  /**
+   * Ask for the bookmarks permission unless an earlier check found it held. Call it before
+   * any `await` in a key handler, or Firefox will not show the prompt.
+   */
+  permit(): Promise<boolean> {
+    if (this.granted) return Promise.resolve(true);
+    return requestBookmarks().then((ok) => (this.granted = ok));
   }
 
   /**
    * Read the tree and make a state for it, rooted at the folder `path` names if given.
    * Returns an error message instead when that fails.
    */
-  /**
-   * Read the tree for `:e bookmarks/` completion before the buffer is opened, if the
-   * permission is already held. Never asks for it.
-   */
-  async peek(): Promise<void> {
-    if (this.loaded || !(await chrome.permissions.contains({ permissions: ['bookmarks'] }))) return;
-    this.tree = await readBookmarks(api());
-  }
-
   async open(path?: string): Promise<EditorState | string> {
     this.tree = await readBookmarks(api());
     let rootId: string | undefined;
@@ -133,7 +134,7 @@ export class BookmarkBuffer {
     this.render();
     this.listen();
     const state = this.env.makeState(this.base!.text, bookmarkExtensions(this.onRefused));
-    const tr = state.update({ effects: [setBookmarkContext.of(this.context()), ...foldLines(state, (t) => DEEP_FOLDER.test(t))] });
+    const tr = state.update({ effects: [setBookmarkContext.of(this.context()), ...foldLines(state, isDeepFolder)] });
     return tr.state;
   }
 
@@ -155,16 +156,16 @@ export class BookmarkBuffer {
     if (!fresh && this.loaded) this.chosenView = this.bufferView();
     const head = view.state.selection.main.head;
     const cursorLine = view.state.doc.lineAt(head);
-    const cursorId = /^\s*\/b(\d+) /.exec(cursorLine.text)?.[1];
+    const cursorId = bookmarkIdOf(cursorLine.text);
     const folded = foldedLines(view.state);
-    const foldedIds = new Set([...folded].map((t) => /\/b(\d+) /.exec(t)?.[1]).filter(Boolean));
+    const foldedIds = new Set([...folded].map(bookmarkIdOf).filter(Boolean));
     this.tree = tree;
     if (this.rootId !== undefined && !findNode(tree, this.rootId)) this.rootId = undefined;
     this.render();
     this.stale = false;
     let state = this.env.makeState(this.base!.text, bookmarkExtensions(this.onRefused));
     state = state.update({
-      effects: [setBookmarkContext.of(this.context()), ...foldLines(state, (t) => foldedIds.has(/\/b(\d+) /.exec(t)?.[1]))],
+      effects: [setBookmarkContext.of(this.context()), ...foldLines(state, (t) => foldedIds.has(bookmarkIdOf(t)))],
     }).state;
     this.env.swapState(state);
     const index = cursorId !== undefined ? this.base!.lines.indexOf(cursorId) : -1;
@@ -191,16 +192,9 @@ export class BookmarkBuffer {
         }
       }, 150);
     };
-    const b = chrome.bookmarks;
-    b.onCreated.addListener(changed);
-    b.onRemoved.addListener(changed);
-    b.onChanged.addListener(changed);
-    b.onMoved.addListener(changed);
-    b.onChildrenReordered.addListener(changed);
-    b.onImportBegan.addListener(() => (this.importing = true));
-    b.onImportEnded.addListener(() => {
-      this.importing = false;
-      changed();
+    watchBookmarks(changed, (importing) => {
+      this.importing = importing;
+      if (!importing) changed();
     });
   }
 
@@ -250,7 +244,7 @@ export class BookmarkBuffer {
     if (!this.base) return;
     const from = this.bufferView();
     this.chosenView = next;
-    if (next !== from) this.env.rewrite((lines) => ({ lines: switchView(lines, this.base!, from, next, BOOKMARK_ID_LINE), message: '' }));
+    if (next !== from) this.env.rewrite((lines) => ({ lines: switchView(lines, this.base!, from, next, BOOKMARK_LINES), message: '' }));
     this.env.view().dispatch({ effects: setBookmarkContext.of(this.context()) });
     this.env.saveView(next);
   }
@@ -352,13 +346,13 @@ export class BookmarkBuffer {
     const view = this.bufferView();
     for (let i = 1; i <= s.doc.lines; i++) {
       const raw = s.doc.line(i).text;
-      const m = BOOKMARK_PREFIX.exec(raw);
+      const m = BOOKMARK_LINES.pattern.exec(raw);
       const info = m ? this.base.nodes.get(m[2]!) : undefined;
       if (info?.folder) {
         folders++;
         continue;
       }
-      if (!info) continue;
+      if (!info || info.separator) continue;
       bookmarks++;
       const text = m![3]!;
       const at = text.lastIndexOf(URL_SEP);

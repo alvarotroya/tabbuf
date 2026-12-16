@@ -52,6 +52,20 @@ class FolderWidget extends WidgetType {
 
 const folderWidget = new FolderWidget();
 
+class BlankIconWidget extends WidgetType {
+  override eq() {
+    return true;
+  }
+  override toDOM() {
+    const span = document.createElement('span');
+    span.className = 'tb-icon tb-blank-icon';
+    span.setAttribute('aria-hidden', 'true');
+    return span;
+  }
+}
+
+const blankIcon = new BlankIconWidget();
+
 export function buildBookmarks(doc: Text, ctx: BookmarkContext): DecorationSet {
   const ranges: Range<Decoration>[] = [];
   const add = (from: number, to: number, d: Decoration) => ranges.push(d.range(from, to));
@@ -102,7 +116,7 @@ export function buildBookmarks(doc: Text, ctx: BookmarkContext): DecorationSet {
       else edited = read.title !== undefined || read.url !== undefined;
     }
     const isNew = node !== undefined && (node.id === undefined || !info);
-    const cls = [folder ? 'tb-folder' : '', info?.top ? 'tb-top' : '', error ? 'tb-error' : '', isNew ? 'tb-new' : '', edited ? 'tb-edited' : '']
+    const cls = [folder ? 'tb-folder' : '', info?.separator ? 'tb-separator' : '', info?.top ? 'tb-top' : '', error ? 'tb-error' : '', isNew ? 'tb-new' : '', edited ? 'tb-edited' : '']
       .filter(Boolean)
       .join(' ');
     if (cls) add(line.from, line.from, Decoration.line({ class: cls }));
@@ -110,8 +124,9 @@ export function buildBookmarks(doc: Text, ctx: BookmarkContext): DecorationSet {
 
     if (prefix) {
       let widget: WidgetType;
-      if (prefix.group) widget = new GroupDotWidget(/\(([^(),]+)/.exec(node?.text ?? '')?.[1]?.trim() ?? 'grey');
+      if (prefix.id.kind === 'group') widget = new GroupDotWidget(/\(([^(),]+)/.exec(node?.text ?? '')?.[1]?.trim() ?? 'grey');
       else if (folder) widget = folderWidget;
+      else if (info?.separator) widget = blankIcon;
       else widget = new TabIconWidget(urlOfLine(node?.text ?? '', node?.id) ?? '', false);
       add(prefix.from, prefix.to, Decoration.replace({ widget }));
     } else if (node) {

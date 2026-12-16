@@ -22,11 +22,13 @@ pnpm install
 Then:
 
 ```bash
-pnpm dev     # Chrome with the extension loaded and live reload
-pnpm build   # production build in .output/chrome-mv3
+pnpm dev             # Chrome with the extension loaded and live reload
+pnpm dev:firefox     # the same in Firefox
+pnpm build           # production build in .output/chrome-mv3
+pnpm build:firefox   # production build in .output/firefox-mv3
 ```
 
-To load a build by hand, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select `.output/chrome-mv3`.
+To load a build by hand, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select `.output/chrome-mv3`. In Firefox, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select `.output/firefox-mv3/manifest.json`.
 
 ## Checks
 
@@ -35,20 +37,27 @@ Run these before opening a pull request. CI runs all of them.
 | Command | What it checks |
 |---|---|
 | `pnpm typecheck` | TypeScript, in strict mode with `noUncheckedIndexedAccess` |
-| `pnpm lint` | Biome lint. The formatter is off; keep the style of the surrounding code |
+| `pnpm lint` | Biome lint, failing on warnings. The formatter is off; keep the style of the surrounding code |
+| `pnpm lint:firefox` | `web-ext lint` on the Firefox build, failing on warnings |
 | `pnpm test` | Unit tests (Vitest, jsdom) |
-| `pnpm test:e2e` | End-to-end tests (Playwright, Chromium) |
+| `pnpm test:e2e` | End-to-end tests (Playwright, in Chromium and Firefox) |
 
-Before the first end-to-end run, install the browser:
+Before the first end-to-end run, install Chromium. Firefox must be installed as usual; WebdriverIO downloads geckodriver for it.
 
 ```bash
 pnpm exec playwright install chromium
 ```
 
-`pnpm test:e2e` builds a test variant of the extension into `.output-e2e/` and loads it into Chromium. The test build asks for the `bookmarks` permission at install time, because tests cannot answer a permission prompt, and exposes `openManager` on the background script so tests can do what the shortcut does. Set `HEADED=1` to watch the browser. To run one file or test:
+`pnpm test:e2e` first runs `pnpm build:e2e`, which builds two test variants of the extension for both browsers, with test hooks such as `openManager` on the background script:
+
+- `.output-e2e/`: `bookmarks` is a required permission, because tests cannot answer a permission prompt. Most tests use this one.
+- `.output-e2e-optional/`: the shipping manifest, with `bookmarks` optional. `*.optional.spec.ts` checks the permission flow against it.
+
+Playwright cannot load extensions into Firefox, so Firefox runs only the specs written against the small driver in `tests/e2e/driver.ts` (`*.shared.spec.ts` and `*.optional.spec.ts`). The driver uses Playwright for Chromium and WebdriverIO over WebDriver BiDi for Firefox, so the same spec runs in both. The other specs use Playwright directly and run in Chromium only. Set `HEADED=1` to watch the browser. To run one file, test or browser:
 
 ```bash
 pnpm exec playwright test tests/e2e/bookmarks.spec.ts -g "undowrite"
+pnpm exec playwright test --project firefox
 ```
 
 ## How the code is organised
@@ -62,7 +71,7 @@ core → browser → editor → entrypoints
 | Layer | Folder | May use |
 |---|---|---|
 | Core | `src/core/` | Plain TypeScript only |
-| Browser | `src/browser/` | `chrome.*` APIs and core |
+| Browser | `src/browser/` | `chrome.*` APIs and core. What differs between Chrome and Firefox is decided here, mostly in `platform.ts`, never in the layers above |
 | Editor | `src/editor/` | CodeMirror, the DOM, browser and core |
 | Entrypoints | `entrypoints/` | Page HTML and CSS and startup code. The editor page only calls `startEditor()`; the background script and the settings page are small enough to keep their own logic |
 

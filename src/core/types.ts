@@ -22,6 +22,8 @@ export interface TabState {
   active: boolean;
   /** NO_GROUP when the tab is not in a group. */
   groupId: number;
+  /** The favicon the browser reports; Firefox shows only this one. */
+  favIconUrl?: string;
 }
 
 export interface GroupState {

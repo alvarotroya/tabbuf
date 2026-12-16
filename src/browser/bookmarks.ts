@@ -33,6 +33,17 @@ export async function readBookmarks(api: BookmarksApi = chrome.bookmarks as unkn
 }
 
 /**
+ * Call `changed` on any change to the bookmarks, and `importing` when an import starts and
+ * ends. Firefox has no reorder or import events.
+ */
+export function watchBookmarks(changed: () => void, importing: (on: boolean) => void): void {
+  const b = chrome.bookmarks as Partial<typeof chrome.bookmarks>;
+  for (const event of [b.onCreated, b.onRemoved, b.onChanged, b.onMoved, b.onChildrenReordered]) event?.addListener(changed);
+  b.onImportBegan?.addListener(() => importing(true));
+  b.onImportEnded?.addListener(() => importing(false));
+}
+
+/**
  * Apply a plan. The order loses nothing if a call fails half-way: create folders and
  * bookmarks, move everything into place, rename and change URLs, then save what is about
  * to be removed to the journal, and remove it last.

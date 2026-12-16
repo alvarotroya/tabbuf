@@ -10,12 +10,17 @@
   },
   "scripts": {
     "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
     "build": "wxt build",
+    "build:firefox": "wxt build -b firefox",
     "zip": "wxt zip",
+    "zip:firefox": "wxt zip -b firefox",
     "typecheck": "tsc --noEmit",
-    "lint": "biome lint",
+    "lint": "biome lint --error-on-warnings",
+    "lint:firefox": "wxt build -b firefox && web-ext lint --source-dir .output/firefox-mv3 --warnings-as-errors",
     "test": "vitest run",
-    "test:e2e": "VITE_E2E=1 wxt build && playwright test",
+    "build:e2e": "VITE_E2E=1 wxt build && VITE_E2E=1 wxt zip -b firefox && VITE_E2E=optional wxt build && VITE_E2E=optional wxt zip -b firefox",
+    "test:e2e": "pnpm build:e2e && playwright test",
     "media": "VITE_E2E=1 wxt build && node scripts/media.ts",
     "icons": "node scripts/make-icons.ts",
     "postinstall": "wxt prepare"
@@ -29,6 +34,8 @@
     "jsdom": "^31.3.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
+    "web-ext": "^10.10.0",
+    "webdriverio": "^10.2.0",
     "wxt": "^0.21.5"
   },
   "dependencies": {

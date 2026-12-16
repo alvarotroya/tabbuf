@@ -1,3 +1,4 @@
+import { BOOKMARK_ID } from './ids';
 import { URL_SEP } from './render';
 import { GROUP_COLORS, type GroupColor, type LineError } from './types';
 
@@ -28,10 +29,7 @@ export type ParsedLine =
       url?: string;
     };
 
-/** Matches the hidden id prefix: `/123 ` for tabs, `/g45 ` for groups. */
-export const ID_PREFIX = /^(\s*)\/(g?)(\d+) /;
-
-const LINE = /^(\s*)(?:\/(g?)(\d+) |\/b(\d+) )?(.*)$/;
+const LINE = new RegExp(String.raw`^(\s*)(?:\/(g?)(\d+) |\/b(${BOOKMARK_ID}) )?(.*)$`);
 
 export function parseLine(raw: string, line: number): ParsedLine | LineError {
   const m = LINE.exec(raw)!;

@@ -23,6 +23,7 @@ export async function readWindow(windowId: number): Promise<WindowState> {
       pinned: t.pinned,
       active: t.active,
       groupId: t.groupId ?? NO_GROUP,
+      ...(t.favIconUrl ? { favIconUrl: t.favIconUrl } : {}),
     })),
     groups: groups.map((g) => ({
       id: g.id,
