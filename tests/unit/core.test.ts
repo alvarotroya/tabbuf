@@ -29,9 +29,8 @@ function edit(f: (lines: string[]) => string[]): Plan {
 }
 
 function errorsOf(f: (lines: string[]) => string[]) {
-  const parsed = parse(f(base.text.split('\n')).join('\n'));
-  const result = plan(state, base, parsed.lines);
-  return [...parsed.errors, ...(result.ok ? [] : result.errors)];
+  const result = planBuffer(state, base, f(base.text.split('\n')).join('\n'));
+  return result.ok ? [] : result.errors;
 }
 
 describe('render', () => {
