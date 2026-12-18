@@ -8,6 +8,26 @@ import { defineConfig } from 'wxt';
 const e2e = process.env.VITE_E2E;
 const requiredBookmarks = e2e === '1';
 
+/**
+ * Extension pages load only their own files. Custom CSS cannot fetch remote images or fonts,
+ * which could otherwise send tab URLs (favicon `src`, `title` attributes) to a server through
+ * attribute selectors. Inline styles are allowed for CodeMirror and custom CSS; `data:` covers
+ * Firefox favicons. The dev server needs its websocket.
+ */
+function contentSecurityPolicy(serve: boolean): string {
+  const devServer = serve ? ' http://localhost:* ws://localhost:*' : '';
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self' data:",
+    `connect-src 'self'${devServer}`,
+    "object-src 'none'",
+    "base-uri 'none'",
+  ].join('; ');
+}
+
 export default defineConfig({
   srcDir: '.',
   // A separate folder, so the test build never ends up in a store zip or a loaded unpacked build.
@@ -24,7 +44,7 @@ export default defineConfig({
       files.push({ absoluteSrc: resolve('LICENSE'), relativeDest: 'LICENSE' });
     },
   },
-  manifest: ({ browser }) => {
+  manifest: ({ browser, command }) => {
     const firefox = browser === 'firefox';
     return {
       name: 'Tabspoon',
@@ -34,6 +54,7 @@ export default defineConfig({
       // Asked for the first time the bookmark buffer opens (:e bookmarks), so installing and
       // updating show no extra warning.
       optional_permissions: requiredBookmarks ? [] : ['bookmarks'],
+      content_security_policy: { extension_pages: contentSecurityPolicy(command === 'serve') },
       action: { default_title: 'Edit tabs (Tabspoon)' },
       commands: {
         'open-manager': {
