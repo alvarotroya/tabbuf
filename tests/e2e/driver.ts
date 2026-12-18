@@ -1,5 +1,5 @@
 import { chromium, type BrowserContext, type Page } from '@playwright/test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { remote } from 'webdriverio';
 
@@ -133,7 +133,10 @@ const ADDON_UUID = '7ab5900e-3c8f-4f6e-9b1a-1d2c3e4f5a6b';
 
 function firefoxXpi(build: Build): string {
   const dir = outputDir(build);
-  const zip = readdirSync(dir).find((f) => f.endsWith('-firefox.zip'));
+  // The newest one: zips of earlier versions stay in the folder after a version bump.
+  const zip = readdirSync(dir)
+    .filter((f) => f.endsWith('-firefox.zip'))
+    .sort((a, b) => statSync(path.join(dir, b)).mtimeMs - statSync(path.join(dir, a)).mtimeMs)[0];
   if (!zip) throw new Error('No Firefox test build: run pnpm build:e2e');
   return path.join(dir, zip);
 }

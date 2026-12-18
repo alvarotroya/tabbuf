@@ -206,7 +206,7 @@ entrypoints/         page HTML, CSS and startup code
 
 `src/core` may not import `src/browser`, `src/editor`, `src/settings`, CodeMirror or WXT, and may not use the `chrome` global; `pnpm lint` fails if it does. Biome also rejects import cycles anywhere.
 
-Permissions: `tabs`, `tabGroups`, `favicon`, `storage` (settings, the bookmark journal, and the popup's window ID in session storage). `bookmarks` is optional and requested on the first `:e bookmarks`, so installing shows no bookmark warning. No host permissions, no content scripts, no network access.
+Permissions: `tabs`, `tabGroups`, `favicon`, `storage` (settings, the bookmark journal, and the popup's window ID in session storage). `bookmarks` is optional and requested on the first `:e bookmarks`, so installing shows no bookmark warning. No host permissions, no content scripts, no network access. The extension pages' content security policy (`wxt.config.ts`) allows only the extension's own files and `data:` URLs, so custom CSS cannot send tab titles or URLs to a server through attribute selectors and remote images.
 
 ## Bookmark buffer
 

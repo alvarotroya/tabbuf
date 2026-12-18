@@ -3,9 +3,10 @@
 # every file matches the add-on zip. Run after `pnpm zip:firefox`.
 set -euo pipefail
 
-out="$(cd "$(dirname "$0")/.." && pwd)/.output"
-sources=$(ls "$out"/*-sources.zip)
-addon=$(ls "$out"/*-firefox.zip)
+root="$(cd "$(dirname "$0")/.." && pwd)"
+version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$root/package.json")
+sources="$root/.output/tabspoon-$version-sources.zip"
+addon="$root/.output/tabspoon-$version-firefox.zip"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 

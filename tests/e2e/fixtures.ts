@@ -7,6 +7,8 @@ interface Fixtures {
   sw: Worker;
   extensionId: string;
   site: string;
+  /** Paths the test server was asked for during this test. */
+  requests: string[];
   /** Opens a test page with the given title and returns it. */
   openTab: (title: string) => Promise<Page>;
   /** Opens the manager as a normal tab in the same window. */
@@ -28,11 +30,13 @@ export interface TabInfo {
 
 let server: Server;
 let port = 0;
+const requested: string[] = [];
 
 export const test = base.extend<Fixtures, { serverPort: number }>({
   serverPort: [
     async ({}, use) => {
       server = createServer((req, res) => {
+        requested.push(req.url ?? '/');
         const title = decodeURIComponent((req.url ?? '/').slice(1)) || 'Home';
         res.setHeader('content-type', 'text/html');
         res.end(`<!doctype html><title>${title}</title><h1>${title}</h1>`);
@@ -45,6 +49,10 @@ export const test = base.extend<Fixtures, { serverPort: number }>({
     { scope: 'worker' },
   ],
   site: async ({ serverPort }, use) => use(`http://127.0.0.1:${serverPort}`),
+  requests: async ({}, use) => {
+    requested.length = 0;
+    await use(requested);
+  },
   target: ['chromium', { option: true }],
   build: ['test', { option: true }],
   driver: async ({ target, build, site }, use) => {

@@ -264,6 +264,8 @@ Every colour and size is a CSS variable you can override, for example:
 
 The variables are listed on the settings page and in [src/styles/themes.css](src/styles/themes.css).
 
+Custom CSS cannot load anything from the network: fonts must be installed locally, and images must be `data:` URLs.
+
 </details>
 
 ## FAQ
