@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/alvarotroya/tabspoon/compare/v0.3.0...v0.3.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* block remote loads from extension pages with a content security policy ([#64](https://github.com/alvarotroya/tabspoon/issues/64)) ([62f1100](https://github.com/alvarotroya/tabspoon/commit/62f110006f9ef4c0e4bfd8b48e710942b35525f3))
+
 ## [0.3.0](https://github.com/alvarotroya/tabspoon/compare/v0.2.0...v0.3.0) (2026-12-16)
 
 
