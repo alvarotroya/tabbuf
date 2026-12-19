@@ -4,3 +4,9 @@ patchedDependencies:
 allowBuilds:
   edgedriver: false
   geckodriver: false
+# Dev-only advisories (#40): the parents (web-ext's addons-linter and WebdriverIO through
+# cheerio, multimatch and archiver) do not accept the patched majors yet. Drop these once
+# they do.
+overrides:
+  css-what: ^8.1.0
+  minimatch@>=7 <11.0.8: ^11.0.8

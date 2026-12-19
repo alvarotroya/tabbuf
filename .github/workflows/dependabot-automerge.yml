@@ -16,8 +16,14 @@ jobs:
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      # Major updates stay open for manual review.
-      - if: steps.meta.outputs.update-type != 'version-update:semver-major'
+      # Only development dependencies merge on their own, and never a major update. The
+      # editor uses private fields of CodeMirror and the Vim plugin and patches the Vim
+      # core, which a minor release can break without a type error, so shipped
+      # dependencies (and GitHub Actions) stay open for review. dependabot.yml groups
+      # updates by dependency type, so a grouped pull request has a single type.
+      - if: >-
+          steps.meta.outputs.dependency-type == 'direct:development' &&
+          steps.meta.outputs.update-type != 'version-update:semver-major'
         run: gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}

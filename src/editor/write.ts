@@ -17,6 +17,8 @@ const reopenKey = /Mac/.test(navigator.platform) ? '⌘⇧T' : 'Ctrl+Shift+T';
 export async function write(app: EditorApp, force = false): Promise<boolean> {
   if (app.busy) return false;
   app.busy = true;
+  // Until the write has asked, applied and reloaded; screen readers and the E2E tests wait on it.
+  app.dom.editor.setAttribute('aria-busy', 'true');
   try {
     let current: WindowState;
     try {
@@ -71,6 +73,7 @@ export async function write(app: EditorApp, force = false): Promise<boolean> {
     return failures.length === 0;
   } finally {
     app.busy = false;
+    app.dom.editor.removeAttribute('aria-busy');
   }
 }
 

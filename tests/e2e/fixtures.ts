@@ -1,6 +1,6 @@
 import { test as base, type BrowserContext, type Page, type Worker } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
-import { chromiumDriver, firefoxDriver, launchChromium, type BrowserName, type Build, type Driver } from './driver';
+import { bufferLines, chromiumDriver, editorReady, firefoxDriver, launchChromium, typeKeys, windowLayout, type BrowserName, type Build, type Driver } from './driver';
 
 interface Fixtures {
   context: BrowserContext;
@@ -17,6 +17,11 @@ interface Fixtures {
   driver: Driver;
   target: BrowserName;
   build: Build;
+  /**
+   * Console errors and uncaught exceptions of the extension's pages and service worker. The
+   * test fails if any are left at its end; a test that expects one removes it.
+   */
+  consoleErrors: string[];
 }
 
 export interface TabInfo {
@@ -60,10 +65,19 @@ export const test = base.extend<Fixtures, { serverPort: number }>({
     await use(driver);
     await driver.close();
   },
-  context: async ({}, use) => {
+  consoleErrors: async ({}, use) => use([]),
+  context: async ({ consoleErrors }, use) => {
     const context = await launchChromium();
+    const extension = (url: string | undefined) => !!url?.startsWith('chrome-extension://');
+    context.on('console', (m) => {
+      if (m.type() === 'error' && extension(m.location().url)) consoleErrors.push(`${m.location().url}: ${m.text()}`);
+    });
+    context.on('weberror', (e) => {
+      if (extension(e.page()?.url())) consoleErrors.push(`${e.page()!.url()}: ${e.error().message}`);
+    });
     await use(context);
     await context.close();
+    expect(consoleErrors, 'console errors or uncaught exceptions in extension pages').toEqual([]);
   },
   sw: async ({ context }, use) => {
     let [sw] = context.serviceWorkers();
@@ -84,8 +98,7 @@ export const test = base.extend<Fixtures, { serverPort: number }>({
     await use(async () => {
       const page = await context.newPage();
       await page.goto(`chrome-extension://${extensionId}/manager.html`);
-      await page.locator('.cm-content').waitFor();
-      await page.waitForFunction(() => document.querySelector('.cm-content')?.textContent !== '');
+      await page.waitForFunction(editorReady);
       return page;
     });
   },
@@ -113,11 +126,9 @@ export async function tabs(sw: Worker): Promise<TabInfo[]> {
   });
 }
 
-/** Titles of the test pages, in tab order, with the group name in brackets. */
-export async function layout(sw: Worker): Promise<string[]> {
-  return (await tabs(sw))
-    .filter((t) => !t.url.startsWith('chrome-extension://') && t.url !== 'about:blank')
-    .map((t) => (t.group ? `[${t.group.title}] ${t.title}` : t.title));
+/** Titles of the open pages (not extension pages), in tab order, with the group name in brackets. */
+export function layout(sw: Worker): Promise<string[]> {
+  return sw.evaluate(windowLayout, {});
 }
 
 export async function group(sw: Worker, titles: string[], title: string, color = 'blue') {
@@ -132,34 +143,12 @@ export async function group(sw: Worker, titles: string[], title: string, color =
   );
 }
 
-/** Types Vim keys into the editor. `<CR>` and `<Esc>` are pressed as keys. */
-export async function keys(page: Page, input: string) {
-  const named: Record<string, string> = { '<Tab>': 'Tab', '<S-Tab>': 'Shift+Tab', '<C-n>': 'Control+n', '<C-p>': 'Control+p' };
-  for (const part of input.split(/(<CR>|<Esc>|<C-l>|<Tab>|<S-Tab>|<C-n>|<C-p>)/).filter(Boolean)) {
-    if (named[part]) {
-      await page.keyboard.press(named[part]);
-      continue;
-    }
-    if (part === '<CR>') {
-      await page.keyboard.press('Enter');
-      // Let the Vim command line close before the next keys.
-      await page.waitForTimeout(50);
-    }
-    else if (part === '<Esc>') await page.keyboard.press('Escape');
-    else if (part === '<C-l>') await page.keyboard.press('Control+l');
-    else await page.keyboard.type(part, { delay: 10 });
-  }
-}
+/** Types Vim keys into the editor; see `typeKeys`. */
+export const keys = typeKeys;
 
 /** Buffer lines as shown, with the URL after a tab character where shown. */
-export async function bufferText(page: Page): Promise<string[]> {
-  return page.locator('.cm-line').evaluateAll((els) =>
-    els.map((el) => {
-      const copy = el.cloneNode(true) as HTMLElement;
-      copy.querySelectorAll('.tb-sep').forEach((w) => w.replaceWith('\t'));
-      return copy.textContent ?? '';
-    }),
-  );
+export function bufferText(page: Page): Promise<string[]> {
+  return page.evaluate(bufferLines);
 }
 
 /** Opens the popup through the background script, as the shortcut does. */
@@ -168,8 +157,7 @@ export async function openPopup(context: BrowserContext, sw: Worker, fromTitle?:
   const opened = context.waitForEvent('page', (p) => p.url().includes('manager.html?window='));
   await triggerShortcut(sw, fromTitle);
   const page = await opened;
-  await page.locator('.cm-content').waitFor();
-  await page.waitForFunction(() => document.querySelector('.cm-content')?.textContent !== '');
+  await page.waitForFunction(editorReady);
   return page;
 }
 
@@ -193,7 +181,6 @@ export async function openEditorTab(context: BrowserContext, sw: Worker, fromTit
   const opened = context.waitForEvent('page', (p) => p.url().includes('manager.html'));
   await triggerShortcut(sw, fromTitle);
   const page = await opened;
-  await page.locator('.cm-content').waitFor();
-  await page.waitForFunction(() => document.querySelector('.cm-content')?.textContent !== '');
+  await page.waitForFunction(editorReady);
   return page;
 }

@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # By hand, for the screenshots job.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -42,6 +44,14 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: pnpm test:coverage
+      - name: Coverage summary
+        if: always()
+        run: |
+          node -e '
+            const t = require("./coverage/coverage-summary.json").total;
+            const row = (k) => `| ${k} | ${t[k].pct}% | ${t[k].covered}/${t[k].total} |`;
+            console.log(["### Unit test coverage (src)", "", "| | % | covered |", "| --- | --- | --- |", ...["lines", "statements", "branches", "functions"].map(row)].join("\n"));
+          ' >> "$GITHUB_STEP_SUMMARY"
 
   build:
     runs-on: ubuntu-latest
@@ -56,7 +66,7 @@ jobs:
       - name: Lint the Firefox add-on
         run: pnpm exec web-ext lint --source-dir .output/firefox-mv3 --warnings-as-errors
       - name: Rebuild the Firefox add-on from the sources zip
-        run: scripts/check-sources.sh
+        run: tools/check-sources-zip.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: extension-zips
@@ -74,9 +84,11 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm exec playwright install --with-deps chromium
       # Chromium runs headless (new headless mode loads extensions), and so does the runner's own
-      # Firefox, driven through WebDriver BiDi (WebdriverIO downloads geckodriver), so no X server
-      # is needed.
-      - run: firefox --version
+      # Firefox, driven through WebDriver BiDi with the runner's geckodriver rather than a
+      # download, so no X server is needed.
+      - run: |
+          firefox --version
+          echo "GECKODRIVER_PATH=$GECKOWEBDRIVER/geckodriver" >> "$GITHUB_ENV"
       - run: pnpm test:e2e
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -85,4 +97,24 @@ jobs:
           path: |
             playwright-report/
             test-results/
+          retention-days: 14
+
+  # Screenshots of the themes, the popup and the dialog, for a look before a release. They
+  # assert nothing, so they run only on release pull requests and by hand.
+  screens:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release-please--')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:screens
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens
+          path: test-results/screens/
           retention-days: 14

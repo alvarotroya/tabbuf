@@ -49,7 +49,8 @@ test('first-run help keeps the popup open on blur and is marked seen once closed
     document.hasFocus = () => false;
     window.dispatchEvent(new Event('blur'));
   });
-  await page.waitForTimeout(300);
+  // The blur handler checks after a 100 ms timer; one set now with the same delay runs after it.
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 100)));
   expect(page.isClosed()).toBe(false);
   await page.keyboard.press('q');
   await expect(page.locator('#help')).toBeHidden();
@@ -78,19 +79,3 @@ test('help in the tab buffer leaves out the bookmark keys', async ({ context, sw
   await expect(page.locator('#help .help-tabs-only')).toBeVisible();
 });
 
-for (const scheme of ['light', 'dark'] as const) {
-  test(`screenshot (${scheme})`, async ({ context, sw, openTab }) => {
-    for (const t of ['Inbox (3) - Mail', 'foo/bar: Pull request #42', 'oil.nvim README', 'Vimium wiki', 'Release notes']) {
-      await openTab(t);
-    }
-    await group(sw, ['oil.nvim README', 'Vimium wiki'], 'Research', 'blue');
-    const page = await openPopup(context, sw);
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.setViewportSize({ width: 760, height: 480 });
-    await keys(page, 'gg/Release<CR>>>');
-    await keys(page, 'Onews.ycombinator.com<Esc>');
-    await page.screenshot({ path: `test-results/screens/popup-${scheme}.png` });
-    await keys(page, ':w<CR>');
-    await page.screenshot({ path: `test-results/screens/confirm-${scheme}.png` });
-  });
-}

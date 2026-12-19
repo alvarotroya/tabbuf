@@ -172,6 +172,7 @@ src/core/            pure TypeScript, unit tested, no browser APIs (enforced by 
     transforms.ts    :sort, :dedup, :cleanurls in the bookmark buffer
 src/browser/         browser API calls
   platform.ts        what differs between Chrome and Firefox: favicons, URLs Firefox will not open, shortcut settings, the bookmarks permission
+  tabsApi.ts         the chrome.tabs and chrome.tabGroups calls, as an interface unit tests fake
   state.ts           read a window's tabs and groups
   apply.ts           carry out a plan
   bookmarks.ts       read the bookmark tree, apply a bookmark plan, keep the journal
@@ -222,7 +223,7 @@ Permissions: `tabs`, `tabGroups`, `favicon`, `storage` (settings, the bookmark j
 
 ## Testing
 
-- Unit tests (Vitest) for render, parse, plan and the buffer rewrites; for the dialogs, messages and title column (`src/editor/ui.ts`); and, in jsdom, for the editor itself: Vim keys on URLs, hidden-ID protection, cursor clamping and decorations.
+- Unit tests (Vitest) for render, parse, plan and the buffer rewrites; for applying a plan, against a fake window (`tests/unit/fakes.ts`); for the dialogs, messages and title column (`src/editor/ui.ts`); and, in jsdom, for the editor itself: Vim keys on URLs, hidden-ID protection, cursor clamping and decorations.
 - `@replit/codemirror-vim-core` is patched (`patches/`): its `iW`/`aW` looked for a word character first, so a WORD ending in a symbol, like most URLs, jumped to the next line; it read `:m0` as a command named `m0`, where Vim command names are letters only; and linewise operators (`dd`, `yy`, `>>`, `V`), puts (`p`, `]p`) and `o` ignored closed folds. The editor sets `cm.foldedEnd`, which the patched code uses to extend a line to the end of its fold, and `cm.openLineIndent`, which gives `o` and `O` the new line's indentation: one level deeper after an open folder or group header.
 - `src/editor/undoGroups.ts` makes one insert one undo step, and a change (`cw`) one step with what it deleted. CodeMirror's history starts a new step after any cursor move, and the Vim library moves the cursor between deleting and inserting.
 - Every editor state swap (buffer switch, reload) goes through `swapState` in `src/editor/vim.ts`: it closes Vim's `:` panel, drops the old adapter's jump positions, and wires Vim to the new adapter. Without it, a parked buffer with an open panel crashed the panel, and jumps pointed into the other buffer.

@@ -61,9 +61,10 @@ pnpm, Vitest, Playwright and WebdriverIO, Biome.
   Review, run the suite locally, then approve the run. Maintainers may push to
   a contributor's branch to resolve small conflicts; say so in a comment.
 - Dependabot opens weekly grouped updates with a 7-day cooldown.
-  `dependabot-automerge.yml` auto-merges minor and patch updates on green CI;
-  majors stay open for review. Issue #51 proposes limiting auto-merge to
-  development dependencies because of the private-field use above.
+  `dependabot-automerge.yml` auto-merges only minor and patch updates of
+  development dependencies on green CI. Shipped dependencies (CodeMirror, the
+  Vim plugin), GitHub Actions and majors stay open for review, because of the
+  private-field use above.
 
 ## Releasing
 
@@ -114,12 +115,10 @@ down here:
 
 - Latest release and changes: [CHANGELOG.md](CHANGELOG.md).
 - Open work is in the issues; each one names the files and a proposed fix.
-  The most useful first: #49 (unit tests for `applyPlan`), #51 (Dependabot
-  policy), #52 (E2E retries and CI split, the known flaky Firefox start-up),
-  #42 (a background title change closes the `:` prompt). #13 tracks
-  upstreaming the Vim patch.
+  #13 tracks upstreaming the Vim patch.
 - Known CI noise: the first Firefox E2E test occasionally times out on browser
-  start-up. Re-run the job before investigating.
+  start-up. CI retries a failed test once; if `e2e` still fails, re-run the
+  job before investigating.
 
 ## Maintaining this file
 

@@ -195,26 +195,6 @@ test.describe('look', () => {
   });
 });
 
-for (const theme of ['light', 'tokyonight', 'catppuccin', 'kanagawa', 'rose-pine-dawn', 'gruvbox']) {
-  test(`screenshot ${theme}`, async ({ context, sw, openTab }) => {
-    await setSettings(sw, { theme });
-    for (const t of ['Inbox (3) - Mail', 'foo/bar: Pull request #42', 'oil.nvim README', 'Vimium wiki', 'Release notes', 'oil.nvim README']) {
-      await openTab(t);
-    }
-    await group(sw, ['Vimium wiki', 'Release notes'], 'Research', 'cyan');
-    await sw.evaluate(async () => {
-      const [t] = await chrome.tabs.query({ title: 'Inbox (3) - Mail' });
-      await chrome.tabs.update(t!.id!, { pinned: true });
-    });
-    const page = await openEditorTab(context, sw, 'oil.nvim README');
-    for (const [width, height] of [[1680, 900], [1280, 800]] as const) {
-      await page.setViewportSize({ width, height });
-      await page.waitForTimeout(150);
-      if (width === 1680) await keys(page, 'Gonews.ycombinator.com<Esc>gg');
-      await page.screenshot({ path: `test-results/screens/tab-${theme}-${width}.png` });
-    }
-  });
-}
 
 test.describe('URLs', () => {
   const buffer = (page: Page) =>
@@ -395,15 +375,16 @@ test.describe('protection', () => {
     await expect(page.locator('.tb-status-right')).toContainText('2/3');
   });
 
-  test('an invalid substitute pattern leaves the buffer alone', async ({ openTab, openManager }) => {
+  test('an invalid substitute pattern leaves the buffer alone', async ({ openTab, openManager, consoleErrors }) => {
     await openTab('Alpha');
     const page = await openManager();
     const lines = await page.locator('.cm-line').count();
     await keys(page, ':%s/?utm_[^\\t]*//<CR>');
-    await page.waitForTimeout(100);
     expect(await page.locator('.cm-line').count()).toBe(lines);
     await expect(page.locator('.tb-name')).toHaveText('tabspoon');
     await expect(page.locator('#message')).toContainText('Invalid regular expression');
+    // Vim logs the bad pattern too.
+    expect(consoleErrors.splice(0)).toEqual([expect.stringContaining('Invalid regular expression')]);
   });
 
   test('a held Enter does not confirm the dialog', async ({ sw, openTab, openManager }) => {
@@ -412,7 +393,7 @@ test.describe('protection', () => {
     const page = await openManager();
     await keys(page, 'gg/Beta<CR>dd:w');
     await page.keyboard.down('Enter');
-    await page.waitForTimeout(100);
+    await expect(page.locator('#confirm')).toBeVisible();
     await page.locator('#confirm').evaluate(() =>
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true })),
     );
