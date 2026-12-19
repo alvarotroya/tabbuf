@@ -10,7 +10,10 @@
   <body>
     <main>
       <h1>Tabspoon settings</h1>
-      <p class="muted">Changes apply right away, including to open editors.</p>
+      <p class="muted">
+        Changes apply right away, including to open editors. Settings are kept on this device only, in the extension's
+        local storage (<code>storage.local</code>); they do not sync to other devices.
+      </p>
 
       <section>
         <h2>Open the editor in</h2>
@@ -19,6 +22,9 @@
         <p class="muted">
           Shortcut: <kbd id="shortcut">Alt+Shift+O</kbd> ·
           <button type="button" id="shortcuts-link" class="link">change it in Chrome's shortcut settings</button>
+        </p>
+        <p id="shortcut-unset" class="muted" hidden>
+          On a brand-new install the shortcut may show as unassigned; set it there and it survives updates.
         </p>
       </section>
 
@@ -64,7 +70,6 @@
 }"></textarea>
         <div class="row">
           <button type="button" id="reset" class="secondary">Clear</button>
-          <span id="status" class="muted" role="status"></span>
         </div>
         <details>
           <summary>Variables</summary>
@@ -72,6 +77,7 @@
         </details>
       </section>
     </main>
+    <footer class="status-bar"><span id="status" role="status"></span></footer>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

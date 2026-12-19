@@ -27,7 +27,7 @@ export function updateBar(app: EditorApp) {
   left.append(span(modified ? 'tabspoon [+]' : 'tabspoon', 'tb-name'));
   if (app.stale) left.append(span(`window changed · ${modified ? ':e! reloads, dropping your edits' : 'Ctrl-L reloads'}`, 'tb-stale'));
   left.append(span(VIEW_NAMES[bufferView(app)], 'tb-view'));
-  left.append(hints([':w', 'apply'], ['q', 'close'], ['gd', 'URLs'], ['gD', 'titles'], ['g?', 'help']));
+  left.append(hints([':w', 'apply', true], ['q', 'close'], ['gd', 'URLs'], ['gD', 'titles'], ['g?', 'help', true]));
   const parts = [plural(base.tabs.length, 'tab'), plural(groups, 'group')];
   if (dup) parts.push(`${dup} dup`);
   if (edited) parts.push(`~${edited}`);
@@ -49,7 +49,7 @@ function updateBookmarkBar(app: EditorApp) {
     left.append(span(`bookmarks changed · ${how}`, 'tb-stale'));
   }
   left.append(span(VIEW_NAMES[bookmarks.bufferView()], 'tb-view'));
-  left.append(hints([':w', 'apply'], ['Ctrl-^', 'tabs'], ['za', 'fold'], ['g?', 'help']));
+  left.append(hints([':w', 'apply', true], ['Ctrl-^', 'tabs'], ['za', 'fold'], ['g?', 'help', true]));
   const parts = [plural(count, 'bookmark'), plural(folders, 'folder')];
   if (dup) parts.push(`${dup} dup`);
   parts.push(`${line}/${view.state.doc.lines}`);
@@ -75,13 +75,19 @@ export function statusPanel(app: EditorApp): () => Panel {
   };
 }
 
-/** Key hints such as `:w apply · q close`, each key in a <kbd>. */
-function hints(...pairs: [key: string, what: string][]): HTMLElement {
+/**
+ * Key hints such as `:w apply · q close`, each key in a <kbd>. Narrow windows, such as the
+ * popup, show only the essential ones; the first hint must be essential, since each later
+ * one draws its own separator.
+ */
+function hints(...pairs: [key: string, what: string, essential?: boolean][]): HTMLElement {
   const el = span('', 'tb-hints');
-  pairs.forEach(([key, what], i) => {
+  for (const [key, what, essential] of pairs) {
+    const hint = span('', essential ? 'tb-hint' : 'tb-hint tb-hint-more');
     const kbd = document.createElement('kbd');
     kbd.textContent = key;
-    el.append(...(i > 0 ? [' · '] : []), kbd, ` ${what}`);
-  });
+    hint.append(kbd, ` ${what}`);
+    el.append(hint);
+  }
   return el;
 }

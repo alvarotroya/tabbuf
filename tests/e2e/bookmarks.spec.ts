@@ -59,6 +59,17 @@ async function openBookmarks(page: Page) {
 }
 
 test.describe('bookmark buffer', () => {
+  test('help lists the bookmark keys in the bookmark buffer only', async ({ openManager }) => {
+    const page = await openManager();
+    await openBookmarks(page);
+    await keys(page, ':h<CR>');
+    await expect(page.locator('#help h3', { hasText: 'Bookmarks' })).toBeVisible();
+    await expect(page.locator('#help .help-tabs-only')).toBeHidden();
+    await page.keyboard.press('q');
+    await keys(page, ':e tabs<CR>:h<CR>');
+    await expect(page.locator('#help h3', { hasText: 'Bookmarks' })).toBeHidden();
+  });
+
   test(':e bookmarks shows the tree with deeper folders folded; zR opens them', async ({ sw, openManager }) => {
     const top = await seed(sw);
     const page = await openManager();

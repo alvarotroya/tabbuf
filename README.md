@@ -49,14 +49,14 @@ It is for people who use Vim keys and keep many tabs open. The idea comes from [
       <h3>Tabs as text</h3>
       <p>One line per tab: favicon, title and URL. Close, move, group, duplicate and open tabs with ordinary Vim edits. Duplicate URLs are marked <code>dup ×N</code>.</p>
     </td>
-    <td width="50%"><img src="store/screenshots/1-tab-buffer.png" alt="The tab buffer with two tab groups and duplicate marks"></td>
+    <td width="50%"><img src="store/screenshots/2-tab-buffer.png" alt="The tab buffer with two tab groups and duplicate marks"></td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>Review before applying</h3>
       <p><code>:sort</code>, <code>:groupby domain</code>, <code>:dedup</code> and <code>:cleanurls</code> rewrite the buffer only. <code>:w</code> lists the changes by kind and applies them when you press <kbd>y</kbd>.</p>
     </td>
-    <td width="50%"><img src="store/screenshots/2-grouping.png" alt="The confirmation dialog listing a closed tab, two tabs moved into a new group and a renamed group"></td>
+    <td width="50%"><img src="store/screenshots/1-grouping.png" alt="The confirmation dialog listing a closed tab, two tabs moved into a new group and a renamed group"></td>
   </tr>
   <tr>
     <td width="50%" valign="top">

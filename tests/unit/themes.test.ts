@@ -21,8 +21,14 @@ describe('themes', () => {
   it.each(THEMES.map((t) => [t.id, t] as const))('%s has readable text', (_id, t) => {
     const p = t.palette;
     expect(contrast(p.fg, p.bg)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(p.muted, p.bg)).toBeGreaterThanOrEqual(3);
-    expect(contrast(p.error, p.bg)).toBeGreaterThanOrEqual(3);
+    // WCAG AA for normal text: URLs, hints and the status line are muted, and small (#55).
+    // Muted and error text also sits on the surface of dialogs, help and the options page.
+    for (const back of [p.bg, p.surface]) {
+      expect(contrast(p.muted, back)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p.error, back)).toBeGreaterThanOrEqual(4.5);
+    }
+    // The inline planning error is drawn on its line's error background.
+    expect(contrast(p.error, p.errorBg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(p.new, p.bg)).toBeGreaterThanOrEqual(3);
   });
 

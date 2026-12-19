@@ -43,6 +43,7 @@ export async function switchTo(app: EditorApp, name: 'tabs' | 'bookmarks', path?
     bookmarks.parked = undefined;
   }
   updateBar(app);
+  app.dom.help.dataset.buffer = app.active;
   app.view.focus();
   if (!quiet) showMessage(app, app.active === 'tabs' ? 'Tabs' : `${bookmarks.name()}: Ctrl-^ goes back to tabs`);
   if (app.active === 'tabs' && app.stale && !isModified(app)) await reload(app);

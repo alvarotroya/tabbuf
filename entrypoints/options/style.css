@@ -190,3 +190,15 @@ td {
   padding: 3px 16px 3px 0;
   vertical-align: top;
 }
+
+/* Saves from every section are reported here, always in view. */
+.status-bar {
+  position: sticky;
+  bottom: 0;
+  padding: 8px 24px;
+  border-top: 1px solid var(--tb-border);
+  background: var(--tb-bg);
+  color: var(--tb-muted);
+  text-align: center;
+  min-height: 1.6em;
+}

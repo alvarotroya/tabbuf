@@ -206,8 +206,13 @@ kbd {
   color: var(--tb-fg);
 }
 
+.tb-hint + .tb-hint::before {
+  content: ' · ';
+}
+
+/* The popup window is 760px wide: keep :w and g?, drop the rest. */
 @media (max-width: 900px) {
-  .tb-hints {
+  .tb-hint-more {
     display: none;
   }
 }
@@ -262,9 +267,15 @@ kbd {
   line-height: 1;
 }
 
+/* A pushpin drawn in the theme's muted colour; the emoji ignored the theme. */
 .tb-pin::before {
-  content: '📌';
-  font-size: 9px;
+  content: '';
+  display: block;
+  width: 9px;
+  height: 9px;
+  background: var(--tb-muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.5 0h5v1.2l-1 .8v2.5L8 6v1H5.6v3H4.4V7H2V6l1.5-1.5V2l-1-.8z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.5 0h5v1.2l-1 .8v2.5L8 6v1H5.6v3H4.4V7H2V6l1.5-1.5V2l-1-.8z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 .tb-dot {
@@ -504,6 +515,13 @@ kbd {
 
 .dialog.help {
   width: min(1080px, calc(100% - 32px));
+  line-height: 1.45;
+}
+
+/* Help lists the bookmark keys only in the bookmark buffer, so it fits the popup. */
+#help[data-buffer='tabs'] .help-bookmarks,
+#help[data-buffer='bookmarks'] .help-tabs-only {
+  display: none;
 }
 
 .help-columns {
@@ -523,7 +541,7 @@ kbd {
 }
 
 .help td {
-  padding: 4px 10px 4px 0;
+  padding: 2px 10px 2px 0;
   vertical-align: top;
 }
 

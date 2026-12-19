@@ -33,7 +33,7 @@ Chrome's global shortcuts take priority over page keys, and Vimium does not run 
 
 ## Settings and themes
 
-Stored in `chrome.storage.local`: open in tab or popup, theme, custom CSS, line spacing (comfortable or compact), which view is used (titles, URLs or both; separately for tab and popup; `gd` and `gD` change it), whether simple writes skip the confirmation, and whether the first-run help was shown. All colours and sizes are CSS variables (`--tb-*`, defined in `src/styles/themes.css`); themes set them per `data-theme` on the root element, and the custom CSS is a `<style>` element applied after the theme. Open editors update live when settings change.
+Stored in `chrome.storage.local`: open in tab or popup, theme, custom CSS, line spacing (comfortable or compact), which view is used (titles, URLs or both; separately for tab and popup; `gd` and `gD` change it), whether simple writes skip the confirmation, and whether the first-run help was shown. All colours and sizes are CSS variables (`--tb-*`, defined in `src/styles/themes.css`); themes set them per `data-theme` on the root element, and the custom CSS is a `<style>` element applied after the theme. Open editors and the options page update live when settings change, including changes made from the editor (`gd`, `gD`, `:colorscheme`).
 
 ## Buffer format
 
