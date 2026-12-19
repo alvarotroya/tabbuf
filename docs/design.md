@@ -94,7 +94,7 @@ After `:w`, a dialog lists the actions grouped by type (close, open, load a new 
 
 With "confirm: only when tabs close, open or load" set, writes that only move tabs or change groups apply without the dialog.
 
-After a failed `:w` the cursor moves to the first error; error lines have a red edge and an `E:` note. After applying, the buffer is re-read from the browser and any action that failed is reported: one in the message line, several as a list in a dialog. Firefox refuses to open privileged pages (`about:` pages other than `about:blank`, `chrome:`, `file:`, `view-source:`) from an extension, so in Firefox a line with such a URL is an error while planning, before anything is applied.
+After a failed `:w` the cursor moves to the first error; error lines have a red edge and an `E:` note. After applying, the buffer is re-read from the browser and any action that failed is reported: one in the message line, several as a list in a dialog. Firefox refuses to open privileged pages (`about:` pages other than `about:blank`, `chrome:`, `chrome-extension:`, `file:`, `view-source:`) from an extension, so in Firefox a line with such a URL is an error while planning, before anything is applied.
 
 ## Keys
 
@@ -171,7 +171,7 @@ src/core/            pure TypeScript, unit tested, no browser APIs (enforced by 
     export.ts        bookmarks HTML file (:export)
     transforms.ts    :sort, :dedup, :cleanurls in the bookmark buffer
 src/browser/         browser API calls
-  platform.ts        what differs between Chrome and Firefox: favicons, shortcut settings, the bookmarks permission
+  platform.ts        what differs between Chrome and Firefox: favicons, URLs Firefox will not open, shortcut settings, the bookmarks permission
   state.ts           read a window's tabs and groups
   apply.ts           carry out a plan
   bookmarks.ts       read the bookmark tree, apply a bookmark plan, keep the journal
