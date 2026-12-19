@@ -29,9 +29,12 @@ export type ParsedLine =
       url?: string;
     };
 
+type InvalidHeader = LineError & { kind: 'invalid-header' };
+export type PlannerLine = ParsedLine | InvalidHeader;
+
 const LINE = new RegExp(String.raw`^(\s*)(?:\/(g?)(\d+) |\/b(${BOOKMARK_ID}) )?(.*)$`);
 
-export function parseLine(raw: string, line: number): ParsedLine | LineError {
+export function parseLine(raw: string, line: number): PlannerLine {
   const m = LINE.exec(raw)!;
   const indent = m[1] ?? '';
   const isGroupId = m[2] === 'g';
@@ -51,7 +54,7 @@ export function parseLine(raw: string, line: number): ParsedLine | LineError {
 
   // The hidden prefix decides: a tab whose title starts with ## is still a tab.
   if (isGroupId || (id === undefined && text.startsWith('##'))) {
-    if (!text.startsWith('##')) return { line, message: 'Group header must start with ##' };
+    if (!text.startsWith('##')) return { kind: 'invalid-header', line, message: 'Group header must start with ##' };
     return parseHeader(text.slice(2).trim(), line, id);
   }
 
@@ -65,7 +68,7 @@ export function splitUrl(text: string): { title: string; url?: string } {
   return { title: text.slice(0, at).trim(), url: text.slice(at + 1).trim() };
 }
 
-function parseHeader(rest: string, line: number, id: number | undefined): ParsedLine | LineError {
+function parseHeader(rest: string, line: number, id: number | undefined): PlannerLine {
   const m = /^(.*?)\s*\(([^()]*)\)$/.exec(rest);
   if (!m) return { kind: 'header', line, id, name: rest };
 
@@ -80,6 +83,7 @@ function parseHeader(rest: string, line: number, id: number | undefined): Parsed
     else if ((GROUP_COLORS as readonly string[]).includes(attr)) color = attr as GroupColor;
     else {
       return {
+        kind: 'invalid-header',
         line,
         message: `Unknown group attribute "${attr}". Colours: ${GROUP_COLORS.join(', ')}; or "collapsed"`,
       };
@@ -90,15 +94,8 @@ function parseHeader(rest: string, line: number, id: number | undefined): Parsed
   return { kind: 'header', line, id, name, color, collapsed };
 }
 
-export function parse(text: string): { lines: ParsedLine[]; errors: LineError[] } {
-  const lines: ParsedLine[] = [];
-  const errors: LineError[] = [];
-  text.split('\n').forEach((raw, i) => {
-    const result = parseLine(raw, i);
-    if ('message' in result) errors.push(result);
-    else lines.push(result);
-  });
-  return { lines, errors };
+export function parse(text: string): { lines: PlannerLine[] } {
+  return { lines: text.split('\n').map(parseLine) };
 }
 
 const OPENABLE_SCHEMES = ['http:', 'https:', 'file:', 'ftp:', 'chrome:', 'chrome-extension:', 'about:', 'view-source:'];

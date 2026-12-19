@@ -1,4 +1,4 @@
-import { normalizeUrl, parse, type ParsedLine } from './parse';
+import { normalizeUrl, parse, type ParsedLine, type PlannerLine } from './parse';
 import { displayTitle, type Rendered } from './render';
 import { NO_GROUP, type GroupColor, type GroupState, type LineError, type TabState, type WindowState } from './types';
 
@@ -73,7 +73,7 @@ export type RenderedFields = Pick<Rendered, 'titles' | 'urls'> & {
 export function plan(
   base: WindowState,
   rendered: RenderedFields,
-  lines: ParsedLine[],
+  lines: PlannerLine[],
   current?: WindowState,
 ): PlanResult {
   const errors: LineError[] = [];
@@ -90,11 +90,21 @@ export function plan(
   const seenGroups = new Set<number>();
   const groupSizes = new Map<string, number>();
   let open: TargetGroup | undefined;
+  let invalidHeader = false;
 
   for (const pl of lines) {
     if (pl.kind === 'blank') continue;
 
+    if (pl.kind === 'invalid-header') {
+      errors.push({ line: pl.line, message: pl.message });
+      // Keep the group boundary, but do not plan tabs that depend on this invalid header.
+      open = undefined;
+      invalidHeader = true;
+      continue;
+    }
+
     if (pl.kind === 'header') {
+      invalidHeader = false;
       const existing =
         pl.id !== undefined && baseGroups.has(pl.id) && !seenGroups.has(pl.id) ? pl.id : undefined;
       if (existing !== undefined) seenGroups.add(existing);
@@ -112,7 +122,7 @@ export function plan(
     }
 
     if (pl.indented && !open) {
-      errors.push({ line: pl.line, message: 'Indented tab has no group header above it' });
+      if (!invalidHeader) errors.push({ line: pl.line, message: 'Indented tab has no group header above it' });
       continue;
     }
 
@@ -389,10 +399,7 @@ export function planBuffer(
   current?: WindowState,
 ): PlanResult {
   const parsed = parse(text);
-  const result = plan(base, rendered, parsed.lines, current);
-  if (parsed.errors.length === 0) return result;
-  const errors = [...parsed.errors, ...(result.ok ? [] : result.errors)].sort((a, b) => a.line - b.line);
-  return { ok: false, errors };
+  return plan(base, rendered, parsed.lines, current);
 }
 
 /**
