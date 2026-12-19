@@ -108,7 +108,7 @@ Then load the folder as above: **Load unpacked** in Chrome, or **Load Temporary 
 
 ## Quick start
 
-1. Press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> (<kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> on macOS), or click the toolbar icon. The editor opens as a tab at the end of the window, with the cursor on the tab you came from. Help opens the first time; <kbd>g</kbd><kbd>?</kbd> shows it again.
+1. Press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> (<kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> on macOS), or click the toolbar icon. The editor opens as a tab at the end of the window, with the cursor on the tab you came from. Help opens the first time; <kbd>g</kbd><kbd>?</kbd> shows it again. Use **Close** or <kbd>Esc</kbd> to dismiss it.
 2. Edit the lines. Say the buffer is:
 
    ```

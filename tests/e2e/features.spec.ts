@@ -404,6 +404,45 @@ test.describe('protection', () => {
     expect(await layout(sw)).toEqual(['Alpha', 'Beta']);
   });
 
+  test('keyboard focus stays in confirmation and activates the chosen button', async ({ sw, openTab, openManager }) => {
+    await openTab('Alpha');
+    await openTab('Beta');
+    const page = await openManager();
+    await keys(page, 'gg/Beta<CR>dd:w<CR>');
+    const cancel = page.getByRole('button', { name: 'Cancel' });
+    const apply = page.getByRole('button', { name: 'Apply' });
+    await page.keyboard.press('Tab');
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(apply).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#confirm')).toBeHidden();
+    expect(await layout(sw)).toEqual(['Alpha', 'Beta']);
+
+    await keys(page, ':w<CR>');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(apply).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(page.locator('#confirm')).toBeHidden();
+    await expect.poll(() => layout(sw)).toEqual(['Alpha']);
+  });
+
+  test('Help can close from its button or Escape', async ({ openManager }) => {
+    const page = await openManager();
+    await keys(page, ':h<CR>');
+    await page.keyboard.press('Tab');
+    const close = page.getByRole('button', { name: 'Close', exact: true });
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(page.locator('#help')).toBeHidden();
+    await keys(page, ':h<CR>');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#help')).toBeHidden();
+  });
+
   test('simple edits skip the dialog when set to, closing never does', async ({ sw, openTab, openManager }) => {
     await setSettings(sw, { confirm: 'simple' });
     await openTab('Alpha');
