@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeUrl, parse } from '../../src/core/parse';
+import { firefoxCannotOpen, normalizeUrl, parse } from '../../src/core/parse';
 import { isSimple, plan, planBuffer, rearrangedSince, type Plan } from '../../src/core/plan';
 import { render } from '../../src/core/render';
 import { NO_GROUP, type WindowState } from '../../src/core/types';
@@ -249,6 +249,30 @@ describe('normalizeUrl', () => {
     ['hello', undefined],
     ['two words.com', undefined],
   ])('%s', (input, expected) => expect(normalizeUrl(input)).toBe(expected));
+});
+
+describe('URLs the browser will not open', () => {
+  it('Firefox refuses privileged pages and files, but opens web pages and about:blank', () => {
+    for (const url of ['about:config', 'chrome://browser/content/browser.xhtml', 'file:///tmp/a.txt', 'view-source:https://a.com/']) {
+      expect(firefoxCannotOpen(url)).toMatch(/^Firefox does not let extensions open/);
+    }
+    for (const url of ['https://a.com/', 'http://localhost:3000/', 'about:blank']) expect(firefoxCannotOpen(url)).toBeUndefined();
+  });
+
+  // #46: the line passed planning and failed in apply, after other actions had run.
+  it('fail planning, for new lines and for edited URLs', () => {
+    const shown = { ...base, cannotOpen: firefoxCannotOpen };
+    const errors = (lines: string[]) => {
+      const result = planBuffer(state, shown, lines.join('\n'));
+      return result.ok ? [] : result.errors;
+    };
+    const l = base.text.split('\n');
+    expect(errors([...l, 'about:config'])).toEqual([{ line: l.length, message: 'Firefox does not let extensions open about: pages: "about:config"' }]);
+    expect(errors([l[0]!, '/2 file:///tmp/a.txt', ...l.slice(2)])[0]?.line).toBe(1);
+    expect(errors([...l, 'https://a.com/', 'about:blank'])).toEqual([]);
+    // Unchanged tabs on such pages are not checked.
+    expect(planBuffer(state, shown, base.text).ok).toBe(true);
+  });
 });
 
 describe('review regressions', () => {

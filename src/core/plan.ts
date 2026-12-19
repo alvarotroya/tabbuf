@@ -61,6 +61,8 @@ export type RenderedFields = Pick<Rendered, 'titles' | 'urls'> & {
   urlView?: boolean;
   /** URL of a bookmark whose line was put into the tab buffer without its URL. */
   bookmarkUrl?: (id: string) => string | undefined;
+  /** Why the browser will not open a URL in a tab, or undefined when it will. */
+  cannotOpen?: (url: string) => string | undefined;
 };
 
 /**
@@ -135,6 +137,11 @@ export function plan(
         continue;
       }
       const to = edit.url !== undefined && edit.url !== source.url ? edit.url : undefined;
+      const refused = to !== undefined ? rendered.cannotOpen?.(to) : undefined;
+      if (refused) {
+        errors.push({ line: pl.line, message: refused });
+        continue;
+      }
       if (seenTabs.has(pl.id)) {
         tab = to ? { kind: 'open', url: to, line: pl.line } : { kind: 'duplicate', sourceId: pl.id, line: pl.line };
       } else {
@@ -150,6 +157,11 @@ export function plan(
       const url = normalizeUrl(typed);
       if (!url) {
         errors.push({ line: pl.line, message: typed ? `"${typed}" is not a URL` : 'A new tab line needs a URL' });
+        continue;
+      }
+      const refused = rendered.cannotOpen?.(url);
+      if (refused) {
+        errors.push({ line: pl.line, message: refused });
         continue;
       }
       tab = { kind: 'open', url, line: pl.line };

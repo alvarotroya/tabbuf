@@ -128,7 +128,7 @@ export function defineVimCommands(app: EditorApp) {
   Vim.defineEx('move', 'm', moveOrCopy(false));
   Vim.defineEx('copy', 'co', moveOrCopy(true));
   Vim.defineEx('t', 't', moveOrCopy(true));
-  Vim.defineEx('help', 'h', () => showHelp(app));
+  Vim.defineEx('help', 'h', () => void showHelp(app));
   for (const field of ['urls', 'titles'] as const) {
     Vim.defineOption(field, undefined, 'boolean', [], (value?: boolean, cm?: unknown) => {
       if (value === undefined) return viewOptions(app.active === 'bookmarks' ? bookmarks.bufferView() : bufferView(app))[field] !== false;
@@ -168,7 +168,7 @@ export function defineVimCommands(app: EditorApp) {
   };
   Vim.defineAction('tbGoToTab', () => (app.active === 'tabs' ? void goToTab(app) : bookmarks.enter(() => foldCommands.za(app.view))));
   Vim.defineAction('tbClose', () => close(app));
-  Vim.defineAction('tbHelp', () => showHelp(app));
+  Vim.defineAction('tbHelp', () => void showHelp(app));
   Vim.defineAction('tbToggleUrls', () => toggle('urls'));
   Vim.defineAction('tbToggleTitles', () => toggle('titles'));
   Vim.defineAction('tbAlternate', () => alternate(app));

@@ -6,7 +6,7 @@ import { BookmarkBuffer } from './bookmarks/buffer';
 import { close, openBookmark, retarget } from './close';
 import { setupCompletion } from './commandLine';
 import { jumpToLine, rewrite } from './cursor';
-import { confirmSections, showHelp, showMessage } from './dialogs';
+import { confirmSections, reportFailures, showHelp, showMessage } from './dialogs';
 import { defineVimCommands } from './exCommands';
 import { makeState, refused } from './setup';
 import { EditorApp } from './state';
@@ -14,8 +14,8 @@ import { updateBar } from './status';
 import { setContext } from './tabs/decorations';
 import { reload } from './tabs/buffer';
 import { anyModified, context, titleWidth } from './tabs/model';
-import { uncaughtMessage } from './ui';
-import { swapState } from './vim';
+import { reasonText, uncaughtMessage } from './ui';
+import { swapState, vimIdle, whenVimIdle } from './vim';
 import { watchWindow } from './watch';
 
 function createBookmarkBuffer(app: EditorApp): BookmarkBuffer {
@@ -32,6 +32,7 @@ function createBookmarkBuffer(app: EditorApp): BookmarkBuffer {
         ]),
       showMessage: (text, kind) => showMessage(app, text, kind),
       confirm: (title, sections) => confirmSections(app, title, sections),
+      reportFailures: (failures) => reportFailures(app, failures),
       rewrite: (fn) => rewrite(app, fn),
       updateBar: () => updateBar(app),
       jumpToLine: (line) => jumpToLine(app, line),
@@ -43,6 +44,8 @@ function createBookmarkBuffer(app: EditorApp): BookmarkBuffer {
       initialView: () => app.settings.bookmarkView,
       saveView: (v) => void saveSettings({ bookmarkView: v }),
       openUrl: (url) => void openBookmark(app, url),
+      vimIdle: () => vimIdle(app),
+      whenVimIdle: (fn) => whenVimIdle(app, fn),
     },
     refused(app),
   );
@@ -70,10 +73,8 @@ async function main(app: EditorApp) {
   await reload(app);
   app.view.focus();
   watchWindow(app);
-  if (!app.settings.seenHelp) {
-    showHelp(app);
-    void saveSettings({ seenHelp: true });
-  }
+  // Saved once help is closed: a popup that closes while help is open shows it again.
+  if (!app.settings.seenHelp) void showHelp(app).then(() => saveSettings({ seenHelp: true }));
 
   chrome.runtime.onMessage.addListener((msg: PopupMessage) => {
     if (msg.type === 'toggle') close(app);
@@ -83,7 +84,7 @@ async function main(app: EditorApp) {
   if (app.isPopup) {
     window.addEventListener('blur', () => {
       setTimeout(() => {
-        if (!document.hasFocus() && !anyModified(app) && app.dom.confirm.hidden) window.close();
+        if (!document.hasFocus() && !anyModified(app) && app.dom.confirm.hidden && app.dom.help.hidden) window.close();
       }, 100);
     });
   }
@@ -101,11 +102,13 @@ async function main(app: EditorApp) {
     },
     true,
   );
-  window.addEventListener('error', (e) => showMessage(app, uncaughtMessage(e.message), 'error'));
 }
 
 /** Start the editor page. */
 export function startEditor() {
   const app = new EditorApp(location.search, document);
+  window.addEventListener('error', (e) => showMessage(app, uncaughtMessage(e.message), 'error'));
+  // Most calls into the browser are not awaited; a failed write, reload or switch shows here.
+  window.addEventListener('unhandledrejection', (e) => showMessage(app, uncaughtMessage(reasonText(e.reason)), 'error'));
   void main(app).catch((e) => showMessage(app, `Could not load the window: ${e instanceof Error ? e.message : e}`, 'error'));
 }

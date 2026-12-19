@@ -1,4 +1,4 @@
-import { bufferText, expect, group, keys, layout, openPopup, test } from './fixtures';
+import { bufferText, expect, group, keys, layout, openPopup, setSettings, test } from './fixtures';
 
 test('the popup edits the window it was opened from', async ({ context, sw, openTab }) => {
   await openTab('Alpha');
@@ -34,6 +34,26 @@ test('q closes the popup', async ({ context, sw, openTab }) => {
   // The window closes between key down and key up.
   await page.keyboard.press('q').catch(() => undefined);
   await closed;
+});
+
+// #57: help was marked seen when it opened, and losing focus closed the popup under it.
+test('first-run help keeps the popup open on blur and is marked seen once closed', async ({ context, sw, openTab }) => {
+  await openTab('Alpha');
+  await setSettings(sw, { seenHelp: false });
+  const page = await openPopup(context, sw);
+  await expect(page.locator('#help')).toBeVisible();
+  const seen = () => sw.evaluate(async () => ((await chrome.storage.local.get('settings')).settings as { seenHelp?: boolean } | undefined)?.seenHelp);
+  expect(await seen()).toBe(false);
+  // As if the user clicked another window while reading.
+  await page.evaluate(() => {
+    document.hasFocus = () => false;
+    window.dispatchEvent(new Event('blur'));
+  });
+  await page.waitForTimeout(300);
+  expect(page.isClosed()).toBe(false);
+  await page.keyboard.press('q');
+  await expect(page.locator('#help')).toBeHidden();
+  await expect.poll(seen).toBe(true);
 });
 
 for (const scheme of ['light', 'dark'] as const) {

@@ -137,3 +137,16 @@ test(':m moves a closed group with all its tabs', async ({ sw, openTab, openMana
   await expect(page.locator('#message')).toContainText('Applied');
   expect(await layout(sw)).toEqual(['[Work] Beta', '[Work] Gamma', 'Alpha']);
 });
+
+// #42: a background tab changing its title reloaded the buffer, which closed the : prompt.
+test('a title change while typing a : command waits for the prompt to close', async ({ openTab, openManager }) => {
+  const alpha = await openTab('Alpha');
+  const page = await openManager();
+  await keys(page, ':set');
+  await alpha.evaluate(() => (document.title = 'Alpha renamed'));
+  await page.waitForTimeout(500);
+  await expect(page.locator('.cm-vim-panel input')).toHaveValue('set');
+  expect((await bufferText(page)).join('|')).not.toContain('Alpha renamed');
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await bufferText(page)).join('|')).toContain('Alpha renamed');
+});

@@ -68,6 +68,12 @@ export function appliedMessage(p: Plan, reopenKey: string): string {
   return text;
 }
 
+/** The message line after a write in which some actions failed; one failure is named. */
+export function failureMessage(failures: string[]): string {
+  const head = `${plural(failures.length, 'action')} failed`;
+  return failures.length === 1 ? `${head}: ${failures[0]}` : head;
+}
+
 export interface KeyLike {
   key: string;
   ctrlKey?: boolean;
@@ -127,6 +133,15 @@ export function fitTitleWidth(width: number, charWidth: number, cap: number): nu
 export function uncaughtMessage(message: string): string {
   const text = message.replace(/^Uncaught (SyntaxError: )?/, '');
   return /regular expression/i.test(text) ? `E486: ${text}` : `Error: ${text}`;
+}
+
+/** The text of a rejected promise's reason, for uncaughtMessage. */
+export function reasonText(reason: unknown): string {
+  if (reason instanceof Error) return reason.message;
+  if (typeof reason === 'object' && reason !== null && typeof (reason as { message?: unknown }).message === 'string') {
+    return (reason as { message: string }).message;
+  }
+  return String(reason);
 }
 
 /** Replace the whole buffer as its own undo step, never merged with typing just before. */

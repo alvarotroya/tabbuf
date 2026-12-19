@@ -3,6 +3,8 @@
  * (`wxt build -b firefox`), so the other browser's branch is left out of the bundle. Code
  * outside src/browser asks here instead of checking the browser itself.
  */
+import { firefoxCannotOpen } from '../core/parse';
+
 export const FIREFOX = import.meta.env.FIREFOX === true;
 
 export const BROWSER_NAME = FIREFOX ? 'Firefox' : 'Chrome';
@@ -18,6 +20,14 @@ export function faviconUrl(pageUrl: string, tabFavicon?: string): string | undef
   url.searchParams.set('pageUrl', pageUrl || 'about:blank');
   url.searchParams.set('size', '16');
   return url.href;
+}
+
+/**
+ * Why the browser will not open a URL in a tab, or undefined when it will. Checked while
+ * planning, so the error shows before anything is applied.
+ */
+export function cannotOpen(url: string): string | undefined {
+  return FIREFOX ? firefoxCannotOpen(url) : undefined;
 }
 
 export function openShortcutSettings(): Promise<unknown> {

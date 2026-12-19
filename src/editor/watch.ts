@@ -1,25 +1,36 @@
-import { getCM } from '@replit/codemirror-vim';
 import type { EditorApp } from './state';
 import { updateBar } from './status';
 import { reload } from './tabs/buffer';
 import { isModified } from './tabs/model';
+import { vimIdle, whenVimIdle } from './vim';
 
-/** Re-render the tab buffer when the window's tabs or groups change, or mark it stale. */
+/**
+ * Re-render the tab buffer when the window's tabs or groups change, or mark it stale.
+ * A buffer with edits, or one in the middle of a Vim command (an open `:` prompt, a pending
+ * operator), is not re-rendered: an unedited one is, once Vim is idle again.
+ */
 export function watchWindow(app: EditorApp) {
   let timer: number | undefined;
-  const changed = (wid?: number) => {
-    if (app.busy || (wid !== undefined && wid !== app.windowId)) return;
+  const markStale = () => {
+    app.stale = true;
+    updateBar(app);
+  };
+  const settle = () => {
+    // A write is running; the reload after it clears the mark.
+    if (app.busy) return markStale();
+    if (isModified(app)) return markStale();
+    if (vimIdle(app)) return void reload(app);
+    markStale();
+    whenVimIdle(app, schedule);
+  };
+  const schedule = () => {
     clearTimeout(timer);
-    timer = window.setTimeout(() => {
-      if (app.busy) return;
-      const mode = getCM(app.view)?.state.vim;
-      const inNormalMode = mode && !mode.insertMode && !mode.visualMode;
-      if (!isModified(app) && inNormalMode) void reload(app);
-      else {
-        app.stale = true;
-        updateBar(app);
-      }
-    }, 150);
+    timer = window.setTimeout(settle, 150);
+  };
+  const changed = (wid?: number) => {
+    if (wid !== undefined && wid !== app.windowId) return;
+    if (app.busy) return markStale();
+    schedule();
   };
   chrome.tabs.onCreated.addListener((t) => changed(t.windowId));
   chrome.tabs.onRemoved.addListener((_id, info) => changed(info.windowId));
