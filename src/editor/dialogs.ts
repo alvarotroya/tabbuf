@@ -80,8 +80,31 @@ function modal<T>(
       resolve(result);
     };
     const handler = (e: KeyboardEvent) => {
-      e.preventDefault();
       e.stopPropagation();
+      const scrollChord = e.ctrlKey && !e.altKey && !e.shiftKey && (e.key === 'd' || e.key === 'u');
+      if (e.metaKey || (e.ctrlKey && !scrollChord)) return;
+
+      const focused = document.activeElement;
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const buttons = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button[data-answer]:not(:disabled):not([hidden])'));
+        if (!buttons.length) return;
+        const index = focused instanceof HTMLButtonElement ? buttons.indexOf(focused) : -1;
+        const next = e.shiftKey ? (index <= 0 ? buttons.length - 1 : index - 1) : (index + 1) % buttons.length;
+        buttons[next]?.focus();
+        return;
+      }
+
+      // Let native Enter/Space click the focused button rather than apply the default answer.
+      if (
+        !e.repeat &&
+        (e.key === 'Enter' || e.key === ' ') &&
+        focused instanceof HTMLButtonElement &&
+        dialog.contains(focused) &&
+        focused.hasAttribute('data-answer')
+      ) return;
+
+      e.preventDefault();
       if (!dialogHandles(e)) return;
       const result = onKey(e.key, e);
       if (result !== undefined) return finish(result);

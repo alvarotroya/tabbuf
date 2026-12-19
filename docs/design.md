@@ -90,7 +90,7 @@ Valid colours are Chrome's: grey, blue, red, yellow, green, pink, purple, cyan, 
 
 ## Confirmation
 
-After `:w`, a dialog lists the actions grouped by type (close, open, load a new URL with the tab's current and new URL, duplicate, move, group changes, ignored title edits), with a warning when tabs load new pages. `y`, `Enter` or the Apply button applies them; `n`, `q`, `Esc` or Cancel returns to the buffer unchanged. Held keys are ignored, so the Enter that ran `:w` cannot confirm too. `j`/`k`, `Ctrl-D`/`Ctrl-U` scroll long lists.
+After `:w`, a dialog lists the actions grouped by type (close, open, load a new URL with the tab's current and new URL, duplicate, move, group changes, ignored title edits), with a warning when tabs load new pages. `y`, `Enter` with no button focused, or the Apply button applies them; `n`, `q`, `Esc` or Cancel returns to the buffer unchanged. Held keys are ignored, so the Enter that ran `:w` cannot confirm too. `j`/`k`, `Ctrl-D`/`Ctrl-U` scroll long lists. Tab and Shift-Tab cycle through the dialog buttons; Enter or Space activates the focused button. Select text in the change list and use Ctrl-C (Cmd-C on macOS) to copy it.
 
 With "confirm: only when tabs close, open or load" set, writes that only move tabs or change groups apply without the dialog.
 
