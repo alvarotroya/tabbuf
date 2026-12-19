@@ -78,8 +78,8 @@ export const THEMES: Theme[] = [
     palette: {
       bg: '#e1e2e7', surface: '#e9e9ed', fg: '#3760bf', muted: '#536297', border: '#c4c8da',
       accent: '#2e7de9', header: '#9854f1', cursor: '#3760bf', selection: '#b7c1e3',
-      activeLine: '#d0d5e3', search: 'rgb(46 125 233 / 0.2)', error: '#be254e',
-      errorBg: '#e4e0e5', new: '#4b6b2f', dup: '#965000', overlay: LIGHT_OVERLAY,
+      activeLine: '#d0d5e3', search: 'rgb(46 125 233 / 0.2)', error: '#b7244b',
+      errorBg: '#f2d4dc', new: '#4b6b2f', dup: '#965000', overlay: LIGHT_OVERLAY,
     },
   },
   {
@@ -100,8 +100,8 @@ export const THEMES: Theme[] = [
     palette: {
       bg: '#eff1f5', surface: '#e6e9ef', fg: '#4c4f69', muted: '#65687d', border: '#ccd0da',
       accent: '#1e66f5', header: '#8839ef', cursor: '#dc8a78', selection: '#bcc0cc',
-      activeLine: 'rgb(30 102 245 / 0.07)', search: 'rgb(223 142 29 / 0.25)', error: '#d00f38',
-      errorBg: '#f3e5ea', new: '#33831f', dup: '#c94f06', overlay: LIGHT_OVERLAY,
+      activeLine: 'rgb(30 102 245 / 0.07)', search: 'rgb(223 142 29 / 0.25)', error: '#c40e35',
+      errorBg: '#f7d6dc', new: '#33831f', dup: '#c94f06', overlay: LIGHT_OVERLAY,
     },
   },
   {
@@ -111,8 +111,8 @@ export const THEMES: Theme[] = [
     palette: {
       bg: '#1f1f28', surface: '#16161d', fg: '#dcd7ba', muted: '#8a8980', border: '#2a2a37',
       accent: '#7e9cd8', header: '#957fb8', cursor: '#c8c093', selection: '#2d4f67',
-      activeLine: '#2a2a37', search: 'rgb(45 79 103 / 0.8)', error: '#e46876',
-      errorBg: '#39232a', new: '#98bb6c', dup: '#ffa066', overlay: DARK_OVERLAY,
+      activeLine: '#2a2a37', search: 'rgb(45 79 103 / 0.8)', error: '#e56f7c',
+      errorBg: '#43242b', new: '#98bb6c', dup: '#ffa066', overlay: DARK_OVERLAY,
     },
   },
   {
@@ -133,8 +133,8 @@ export const THEMES: Theme[] = [
     palette: {
       bg: '#faf4ed', surface: '#fffaf3', fg: '#575279', muted: '#6f6c87', border: '#f2e9e1',
       accent: '#286983', header: '#907aa9', cursor: '#d7827e', selection: '#dfdad9',
-      activeLine: '#f4ede8', search: 'rgb(234 157 52 / 0.25)', error: '#a2596e',
-      errorBg: '#faf1ec', new: '#286983', dup: '#b4631c', overlay: LIGHT_OVERLAY,
+      activeLine: '#f4ede8', search: 'rgb(234 157 52 / 0.25)', error: '#955266',
+      errorBg: '#f6dfe1', new: '#286983', dup: '#b4631c', overlay: LIGHT_OVERLAY,
     },
   },
   {
@@ -166,8 +166,8 @@ export const THEMES: Theme[] = [
     palette: {
       bg: '#282c34', surface: '#21252b', fg: '#abb2bf', muted: '#90949d', border: '#3e4452',
       accent: '#61afef', header: '#c678dd', cursor: '#528bff', selection: '#3e4452',
-      activeLine: '#2c313c', search: 'rgb(229 192 123 / 0.25)', error: '#e1727b',
-      errorBg: '#352a31', new: '#98c379', dup: '#d19a66', overlay: DARK_OVERLAY,
+      activeLine: '#2c313c', search: 'rgb(229 192 123 / 0.25)', error: '#e2777f',
+      errorBg: '#45282d', new: '#98c379', dup: '#d19a66', overlay: DARK_OVERLAY,
     },
   },
   {
@@ -188,8 +188,8 @@ export const THEMES: Theme[] = [
     palette: {
       bg: '#192330', surface: '#131a24', fg: '#cdcecf', muted: '#8a96a8', border: '#29394f',
       accent: '#719cd6', header: '#9d79d6', cursor: '#cdcecf', selection: '#2b3b51',
-      activeLine: '#212e3f', search: 'rgb(219 192 116 / 0.25)', error: '#d16983',
-      errorBg: '#202331', new: '#81b29a', dup: '#f4a261', overlay: DARK_OVERLAY,
+      activeLine: '#212e3f', search: 'rgb(219 192 116 / 0.25)', error: '#d5758d',
+      errorBg: '#3a2534', new: '#81b29a', dup: '#f4a261', overlay: DARK_OVERLAY,
     },
   },
   {
@@ -199,8 +199,8 @@ export const THEMES: Theme[] = [
     palette: {
       bg: '#282a36', surface: '#21222c', fg: '#f8f8f2', muted: '#8a93bf', border: '#44475a',
       accent: '#bd93f9', header: '#ff79c6', cursor: '#f8f8f2', selection: '#44475a',
-      activeLine: 'rgb(68 71 90 / 0.6)', search: 'rgb(241 250 140 / 0.25)', error: '#ff5757',
-      errorBg: '#2e2a36', new: '#50fa7b', dup: '#ffb86c', overlay: DARK_OVERLAY,
+      activeLine: 'rgb(68 71 90 / 0.6)', search: 'rgb(241 250 140 / 0.25)', error: '#ff6b6b',
+      errorBg: '#4a2a35', new: '#50fa7b', dup: '#ffb86c', overlay: DARK_OVERLAY,
     },
   },
   {
@@ -232,8 +232,8 @@ export const THEMES: Theme[] = [
     palette: {
       bg: '#fdf6e3', surface: '#fffbef', fg: '#586e75', muted: '#667374', border: '#eee8d5',
       accent: '#268bd2', header: '#b58900', cursor: '#268bd2', selection: '#e6dfc8',
-      activeLine: 'rgb(38 139 210 / 0.06)', search: 'rgb(181 137 0 / 0.25)', error: '#d3302d',
-      errorBg: '#fcf3e1', new: '#6b7a00', dup: '#cb4b16', overlay: LIGHT_OVERLAY,
+      activeLine: 'rgb(38 139 210 / 0.06)', search: 'rgb(181 137 0 / 0.25)', error: '#c52c29',
+      errorBg: '#f8e3d8', new: '#6b7a00', dup: '#cb4b16', overlay: LIGHT_OVERLAY,
     },
   },
 ];
