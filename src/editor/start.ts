@@ -32,7 +32,7 @@ function createBookmarkBuffer(app: EditorApp): BookmarkBuffer {
         ]),
       showMessage: (text, kind) => showMessage(app, text, kind),
       confirm: (title, sections) => confirmSections(app, title, sections),
-      reportFailures: (failures) => reportFailures(app, failures),
+      reportFailures: (failures, note) => reportFailures(app, failures, note),
       rewrite: (fn) => rewrite(app, fn),
       updateBar: () => updateBar(app),
       jumpToLine: (line) => jumpToLine(app, line),

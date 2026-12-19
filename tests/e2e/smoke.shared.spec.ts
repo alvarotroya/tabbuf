@@ -91,6 +91,16 @@ test('Firefox separators show as --- and stay in place on :sort', async ({ drive
   expect(order).toEqual(['Apple', 'Zebra', '---', 'Mango']);
 });
 
+// #46: Firefox refused the URL only when applying, after the other actions had run.
+test('Firefox refuses an about: page while planning, before anything changes', async ({ driver, target }) => {
+  test.skip(target !== 'firefox', 'Chrome opens about: pages');
+  await driver.seedTabs(ABC);
+  await driver.openManager();
+  await driver.keys('gg/Beta<CR>ddGoabout:config<Esc>:w<CR>');
+  await expect.poll(() => driver.text('#message')).toContain('Firefox does not let extensions open about: pages: "about:config"');
+  expect(await driver.readTabs()).toEqual(ABC);
+});
+
 test(':e switches between the tab and bookmark buffers without an error', async ({ driver }) => {
   await driver.seedTabs(['Alpha']);
   await driver.openManager();

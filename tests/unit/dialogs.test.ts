@@ -30,6 +30,11 @@ describe('reporting failed actions', () => {
     expect(app.dom.confirm.hidden).toBe(true);
   });
 
+  it('adds a note after the failures in the message line', () => {
+    reportFailures(app, ['Delete "Old": No bookmark'], '. Older :undowrite history was dropped');
+    expect(app.dom.message.textContent).toBe('1 action failed: Delete "Old": No bookmark. Older :undowrite history was dropped');
+  });
+
   it('lists several failures in a dialog with only an OK button, then restores Cancel and Apply', async () => {
     reportFailures(app, ['Close "A": No tab with id: 5.', 'Open "B": Illegal URL']);
     expect(app.dom.message.textContent).toBe('2 actions failed');

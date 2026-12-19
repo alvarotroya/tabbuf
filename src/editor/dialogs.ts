@@ -18,11 +18,11 @@ export function confirmSections(app: EditorApp, title: string, sections: Section
 }
 
 /**
- * Say that some actions of a write failed: one in the message line, more as a list in the
- * confirmation dialog, which then has only an OK button.
+ * Say that some actions of a write failed, followed by `note`: one in the message line, more as
+ * a list in the confirmation dialog, which then has only an OK button.
  */
-export function reportFailures(app: EditorApp, failures: string[]) {
-  showMessage(app, failureMessage(failures), 'error');
+export function reportFailures(app: EditorApp, failures: string[], note = '') {
+  showMessage(app, failureMessage(failures) + note, 'error');
   if (failures.length < 2) return;
   fillSections(app, failureMessage(failures), [['Failed', failures, 'warn']]);
   const no = app.dom.confirm.querySelector<HTMLElement>('[data-answer="no"]');

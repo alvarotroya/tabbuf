@@ -29,8 +29,8 @@ export interface BookmarkEnv {
   swapState(state: EditorState): EditorState;
   showMessage(text: string, kind?: 'info' | 'error'): void;
   confirm(title: string, sections: Section[]): Promise<boolean>;
-  /** Say that some actions of a write failed; more than one are listed in a dialog. */
-  reportFailures(failures: string[]): void;
+  /** Say that some actions of a write failed, then `note`; more than one are listed in a dialog. */
+  reportFailures(failures: string[], note?: string): void;
   rewrite(fn: (lines: string[]) => { lines: string[]; message: string }): void;
   updateBar(): void;
   jumpToLine(line: number): void;
@@ -246,7 +246,7 @@ export class BookmarkBuffer {
       }
       this.restoring = undefined;
       await this.reload(true);
-      if (failures.length > 0) this.env.reportFailures(failures);
+      if (failures.length > 0) this.env.reportFailures(failures, shortened ? HISTORY_DROPPED : '');
       else this.env.showMessage(appliedMessage(p, shortened));
       return failures.length === 0;
     } finally {
@@ -396,6 +396,8 @@ export function bookmarkSections(p: BookmarkPlan): Section[] {
   return out;
 }
 
+const HISTORY_DROPPED = '. Older :undowrite history was dropped: storage was full';
+
 /** `shortened`: older :undowrite history was dropped to make room for this write's. */
 export function appliedMessage(p: BookmarkPlan, shortened = false): string {
   const n = (s: BookmarkSection) => p.changes.filter((c) => c.section === s).length;
@@ -407,6 +409,5 @@ export function appliedMessage(p: BookmarkPlan, shortened = false): string {
     n('Delete') && `deleted ${n('Delete')}`,
   ].filter(Boolean);
   const undo = n('Delete') ? '. :undowrite restores what was deleted' : '';
-  const dropped = shortened ? '. Older :undowrite history was dropped: storage was full' : '';
-  return `Applied: ${parts.join(', ')}${undo}${dropped}`;
+  return `Applied: ${parts.join(', ')}${undo}${shortened ? HISTORY_DROPPED : ''}`;
 }
