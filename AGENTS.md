@@ -61,9 +61,10 @@ pnpm, Vitest, Playwright and WebdriverIO, Biome.
   Review, run the suite locally, then approve the run. Maintainers may push to
   a contributor's branch to resolve small conflicts; say so in a comment.
 - Dependabot opens weekly grouped updates with a 7-day cooldown.
-  `dependabot-automerge.yml` auto-merges minor and patch updates on green CI;
-  majors stay open for review. Issue #51 proposes limiting auto-merge to
-  development dependencies because of the private-field use above.
+  `dependabot-automerge.yml` auto-merges only minor and patch updates of
+  development dependencies on green CI. Shipped dependencies (CodeMirror, the
+  Vim plugin), GitHub Actions and majors stay open for review, because of the
+  private-field use above.
 
 ## Releasing
 
