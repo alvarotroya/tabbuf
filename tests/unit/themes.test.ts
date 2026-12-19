@@ -27,6 +27,8 @@ describe('themes', () => {
       expect(contrast(p.muted, back)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(p.error, back)).toBeGreaterThanOrEqual(4.5);
     }
+    // The inline planning error is drawn on its line's error background.
+    expect(contrast(p.error, p.errorBg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(p.new, p.bg)).toBeGreaterThanOrEqual(3);
   });
 
