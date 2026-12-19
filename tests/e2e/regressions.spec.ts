@@ -44,7 +44,7 @@ test('tabs opened meanwhile keep their place during a reorder', async ({ sw, ope
   await openTab('Beta');
   const page = await openManager();
   await keys(page, 'gg/Alpha<CR>ddp');
-  const late = await openTab('Late');
+  await openTab('Late');
   await sw.evaluate(async () => {
     const [t] = await chrome.tabs.query({ title: 'Late' });
     await chrome.tabs.update(t!.id!, { pinned: true });

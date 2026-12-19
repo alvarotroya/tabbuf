@@ -98,10 +98,11 @@ export function bufferLines(): string[] {
   });
 }
 
-/** The buffer is rendered and has focus, so typed keys reach Vim. */
+/** The buffer is rendered and has focus, so typed keys reach Vim, or a dialog (first-run help) has. */
 export function editorReady(): boolean {
   const content = document.querySelector('.cm-content');
-  return !!content && content.textContent !== '' && document.activeElement === content;
+  if (!content || content.textContent === '') return false;
+  return document.activeElement === content || !!document.querySelector('.overlay:not([hidden])');
 }
 
 function visibleText(selector: string): string {
@@ -191,13 +192,16 @@ export async function firefoxDriver(site: string, build: Build): Promise<Driver>
   try {
     const main = await browser.getWindowHandle();
     await browser.installAddOn(readFileSync(firefoxXpi(build)).toString('base64'), true);
-    // The test build opens this window on install (see entrypoints/background.ts).
-    const control = await findHandle(browser, (url) => url.includes('e2e-control'));
+    // An extension page in a window of its own, at the address the pinned UUID gives: the tests
+    // run privileged calls there, and it stays out of the editor's window.
+    const { handle: control } = await browser.createWindow('window');
     await browser.switchToWindow(control);
+    await browser.url(`moz-extension://${ADDON_UUID}/options.html?e2e-control`);
     await browser.execute(() => chrome.storage.local.set({ settings: { seenHelp: true } }));
     const mainWindowId = await browser.execute(async () => {
-      const windows = await chrome.windows.getAll({ populate: true, windowTypes: ['normal'] });
-      return windows.find((w) => !w.tabs?.some((t) => t.url?.includes('e2e-control')))!.id!;
+      const own = (await chrome.windows.getCurrent()).id;
+      const windows = await chrome.windows.getAll({ windowTypes: ['normal'] });
+      return windows.find((w) => w.id !== own)!.id!;
     });
     let editor: string | undefined;
 

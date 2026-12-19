@@ -41,7 +41,8 @@ Run these before opening a pull request. CI runs all of them.
 | `pnpm lint:firefox` | `web-ext lint` on the Firefox build, failing on warnings |
 | `pnpm test` | Unit tests (Vitest, jsdom), including property tests (fast-check) and the golden cases in `tests/unit/golden/` |
 | `pnpm test:coverage` | The same with coverage; CI fails it below 95% for `src/core` |
-| `pnpm test:e2e` | End-to-end tests (Playwright, in Chromium and Firefox) |
+| `pnpm test:e2e` | End-to-end tests (Playwright, in Chromium and Firefox); `test:e2e:chromium` and `test:e2e:firefox` run one browser |
+| `pnpm test:screens` | Screenshots of the themes, the popup and the dialog in `test-results/screens/`, for manual checks |
 
 Each line of `tests/unit/golden/*.jsonl` is a window or bookmark tree, an edited buffer, and what planning it gives. Add a case by adding a line without `expected`, then run `UPDATE_GOLDEN=1 pnpm test` and check the diff: it rewrites every `expected` from the current code.
 
@@ -51,12 +52,12 @@ Before the first end-to-end run, install Chromium. Firefox must be installed as 
 pnpm exec playwright install chromium
 ```
 
-`pnpm test:e2e` first runs `pnpm build:e2e`, which builds two test variants of the extension for both browsers, with test hooks such as `openManager` on the background script:
+Each end-to-end command first builds two test variants of the extension for its browser (`pnpm build:e2e` builds all four), with test hooks such as `openManager` on the background script:
 
 - `.output-e2e/`: `bookmarks` is a required permission, because tests cannot answer a permission prompt. Most tests use this one.
 - `.output-e2e-optional/`: the shipping manifest, with `bookmarks` optional. `*.optional.spec.ts` checks the permission flow against it.
 
-Playwright cannot load extensions into Firefox, so Firefox runs only the specs written against the small driver in `tests/e2e/driver.ts` (`*.shared.spec.ts` and `*.optional.spec.ts`). The driver uses Playwright for Chromium and WebdriverIO over WebDriver BiDi for Firefox, so the same spec runs in both. The other specs use Playwright directly and run in Chromium only. Set `HEADED=1` to watch the browser. To run one file, test or browser:
+Playwright cannot load extensions into Firefox, so Firefox runs only the specs written against the small driver in `tests/e2e/driver.ts` (`*.shared.spec.ts` and `*.optional.spec.ts`). The driver uses Playwright for Chromium and WebdriverIO over WebDriver BiDi for Firefox, so the same spec runs in both. The other specs use Playwright directly and run in Chromium only. Set `HEADED=1` to watch the browser. Chromium runs two tests at a time and Firefox one; on CI a failed test is retried once, and Firefox has its own job, which uses the runner's geckodriver through `GECKODRIVER_PATH`. Tests wait on state (the command line closing, a write finishing, text appearing), not on fixed delays, and a console error or uncaught exception in an extension page fails the test; a test that expects one removes it from the `consoleErrors` fixture. To run one file, test or browser:
 
 ```bash
 pnpm exec playwright test tests/e2e/bookmarks.spec.ts -g "undowrite"

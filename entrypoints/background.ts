@@ -16,13 +16,6 @@ export default defineBackground(() => {
   if (import.meta.env.VITE_E2E) {
     // End-to-end tests cannot press the shortcut, so they call this instead.
     (globalThis as { openManager?: typeof open }).openManager = open;
-    // WebDriver cannot open extension pages in Firefox, so the tests drive the extension
-    // from this window: it runs privileged calls and opens the editor.
-    if (import.meta.env.FIREFOX) {
-      chrome.runtime.onInstalled.addListener(() => {
-        void chrome.windows.create({ url: chrome.runtime.getURL('/options.html?e2e-control') });
-      });
-    }
   }
 });
 

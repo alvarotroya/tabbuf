@@ -115,12 +115,10 @@ down here:
 
 - Latest release and changes: [CHANGELOG.md](CHANGELOG.md).
 - Open work is in the issues; each one names the files and a proposed fix.
-  The most useful first: #49 (unit tests for `applyPlan`), #51 (Dependabot
-  policy), #52 (E2E retries and CI split, the known flaky Firefox start-up),
-  #42 (a background title change closes the `:` prompt). #13 tracks
-  upstreaming the Vim patch.
+  #13 tracks upstreaming the Vim patch.
 - Known CI noise: the first Firefox E2E test occasionally times out on browser
-  start-up. Re-run the job before investigating.
+  start-up. CI retries a failed test once; if `e2e-firefox` still fails, re-run
+  the job before investigating.
 
 ## Maintaining this file
 
