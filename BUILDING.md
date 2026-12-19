@@ -19,5 +19,5 @@ minifies the code and the dependencies from `node_modules`; nothing is downloade
 generated beyond that. One dependency, `@replit/codemirror-vim-core`, is patched by pnpm
 from `patches/` during install.
 
-`scripts/check-sources.sh` does what a reviewer does: it unpacks the sources zip in an empty
+`tools/check-sources-zip.sh` does what a reviewer does: it unpacks the sources zip in an empty
 folder, builds it, and compares the result with the add-on zip file by file. CI runs it.

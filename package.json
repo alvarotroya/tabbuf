@@ -22,8 +22,8 @@
     "test:coverage": "vitest run --coverage",
     "build:e2e": "VITE_E2E=1 wxt build && VITE_E2E=1 wxt zip -b firefox && VITE_E2E=optional wxt build && VITE_E2E=optional wxt zip -b firefox",
     "test:e2e": "pnpm build:e2e && playwright test",
-    "media": "VITE_E2E=1 wxt build && node scripts/media.ts",
-    "icons": "node scripts/make-icons.ts",
+    "media": "VITE_E2E=1 wxt build && node tools/media.ts",
+    "icons": "node tools/make-icons.ts",
     "postinstall": "wxt prepare"
   },
   "devDependencies": {

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="scripts/icon.svg" width="96" height="96" alt="Tabspoon icon">
+<img src="tools/icon.svg" width="96" height="96" alt="Tabspoon icon">
 
 # Tabspoon
 
@@ -365,7 +365,7 @@ pnpm test:e2e      # end-to-end tests in Chromium and Firefox (first: pnpm exec 
 | `pnpm zip` | Build the zip for the Chrome Web Store |
 | `pnpm zip:firefox` | Build the zip for Firefox Add-ons, and the sources zip its reviewers rebuild it from |
 | `pnpm media` | Write the store screenshots, `docs/media/demo.gif` and the social preview (needs ffmpeg; not run in CI) |
-| `pnpm icons` | Render `public/icon/*.png` from `scripts/icon.svg` and `scripts/icon-16.svg`, and the store's promo tile `store/promo-440x280.png` from `scripts/promo.html` (not run in CI) |
+| `pnpm icons` | Render `public/icon/*.png` from `tools/icon.svg` and `tools/icon-16.svg`, and the store's promo tile `store/promo-440x280.png` from `tools/promo.html` (not run in CI) |
 
 </details>
 

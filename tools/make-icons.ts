@@ -1,5 +1,5 @@
-// Renders scripts/icon.svg (and scripts/icon-16.svg for the smallest size) to
-// public/icon/{16,32,48,128}.png, and scripts/promo.html to the store's promotional tile
+// Renders tools/icon.svg (and tools/icon-16.svg for the smallest size) to
+// public/icon/{16,32,48,128}.png, and tools/promo.html to the store's promotional tile
 // store/promo-440x280.png, with Chromium. Run with `pnpm icons`.
 
 import { readFileSync } from 'node:fs';
@@ -7,7 +7,7 @@ import path from 'node:path';
 import { chromium } from '@playwright/test';
 
 const root = path.resolve(import.meta.dirname, '..');
-const svg = (name: string) => readFileSync(path.join(root, 'scripts', name), 'utf8');
+const svg = (name: string) => readFileSync(path.join(root, 'tools', name), 'utf8');
 
 // Store listings expect 96x96 of artwork inside 16 px of transparent padding;
 // the toolbar sizes use the whole square.

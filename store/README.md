@@ -36,9 +36,9 @@ No data is collected or sent anywhere. Source code: https://github.com/alvarotro
 
 | Asset | File |
 |---|---|
-| Icon, 128 × 128 | `public/icon/128.png`, from `scripts/icon.svg` by `pnpm icons` |
+| Icon, 128 × 128 | `public/icon/128.png`, from `tools/icon.svg` by `pnpm icons` |
 | Screenshots, 1280 × 800 | `screenshots/`, written by `pnpm media` from the test build |
-| Small promo tile, 440 × 280 (CWS) | `promo-440x280.png`, from `scripts/promo.html` by `pnpm icons` |
+| Small promo tile, 440 × 280 (CWS) | `promo-440x280.png`, from `tools/promo.html` by `pnpm icons` |
 
 Screenshot captions, in upload order (the first one is the listing's lead image):
 
@@ -99,7 +99,7 @@ Upload `tabspoon-<version>-firefox.zip`, and `tabspoon-<version>-sources.zip` wh
 
 Notes to reviewer:
 
-> Tabspoon is built with WXT (Vite) from TypeScript and bundles CodeMirror 6 and @replit/codemirror-vim. The uploaded sources zip contains everything needed: BUILDING.md has the steps (Node.js 24, pnpm 12.10.1, then `pnpm install --frozen-lockfile && pnpm zip:firefox`); the output is .output/firefox-mv3. One dependency is patched by pnpm from patches/ at install. CI rebuilds the add-on from the sources zip and compares it file by file (scripts/check-sources.sh).
+> Tabspoon is built with WXT (Vite) from TypeScript and bundles CodeMirror 6 and @replit/codemirror-vim. The uploaded sources zip contains everything needed: BUILDING.md has the steps (Node.js 24, pnpm 12.10.1, then `pnpm install --frozen-lockfile && pnpm zip:firefox`); the output is .output/firefox-mv3. One dependency is patched by pnpm from patches/ at install. CI rebuilds the add-on from the sources zip and compares it file by file (tools/check-sources-zip.sh).
 >
 > To try it: press Alt+Shift+O, or click the toolbar button, to open the editor for the current window. Delete a line with dd and type :w, then y, to close that tab. :e bookmarks asks for the optional bookmarks permission and opens the bookmark editor. g? shows the help.
 >
