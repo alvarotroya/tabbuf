@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.2](https://github.com/alvarotroya/tabspoon/compare/v0.3.1...v0.3.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **browser:** move only out-of-order tabs on :w and unit-test applyPlan ([#73](https://github.com/alvarotroya/tabspoon/issues/73)) ([1648d91](https://github.com/alvarotroya/tabspoon/commit/1648d91ccad3dc3cc7ea77783a6ccea919827981))
+* **editor:** keep the buffer in step with the window and report failures clearly ([#70](https://github.com/alvarotroya/tabspoon/issues/70)) ([44c2e1a](https://github.com/alvarotroya/tabspoon/commit/44c2e1a92f137fae600562cb4c6c421ef1bfa5b2))
+* popup key hints, readable theme contrast, options page sync and help polish ([#71](https://github.com/alvarotroya/tabspoon/issues/71)) ([6b8f5ec](https://github.com/alvarotroya/tabspoon/commit/6b8f5ec92b7803b9636c5f87f21f32c9fc68a2f1))
+* suppress cascading errors after invalid group headers ([#67](https://github.com/alvarotroya/tabspoon/issues/67)) ([d5fcac1](https://github.com/alvarotroya/tabspoon/commit/d5fcac11c809f6ee461682b70fe1483acab6c47a))
+
 ## [0.3.1](https://github.com/alvarotroya/tabspoon/compare/v0.3.0...v0.3.1) (2026-12-18)
 
 
