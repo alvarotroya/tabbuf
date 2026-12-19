@@ -150,3 +150,18 @@ test('a title change while typing a : command waits for the prompt to close', as
   await page.keyboard.press('Escape');
   await expect.poll(async () => (await bufferText(page)).join('|')).toContain('Alpha renamed');
 });
+
+// Found by the applyPlan property test: taking a group's last tab into a new group deletes
+// the old group, which a later header in the same write still pointed at.
+test('a group emptied earlier in the same write is recreated, without a failure', async ({ sw, openTab, openManager, site }) => {
+  await openTab('Alpha');
+  await openTab('Beta');
+  await group(sw, ['Alpha', 'Beta'], 'Old', 'red');
+  const page = await openManager();
+  const host = site.replace('http://', '');
+  // Alpha goes to a new group, Beta closes, and the Old header keeps only a new tab.
+  await keys(page, `gg/Alpha<CR>ddggP>>O## New (blue)<Esc>/Beta<CR>dd/Old<CR>o${host}/Gamma<Esc>:w<CR>`);
+  await page.keyboard.press('y');
+  await expect(page.locator('#message')).toContainText('Applied');
+  await expect.poll(() => layout(sw)).toEqual(['[New] Alpha', '[Old] Gamma']);
+});
