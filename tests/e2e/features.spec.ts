@@ -178,6 +178,21 @@ test.describe('look', () => {
       showTitles: { tab: false, popup: true },
     });
   });
+
+  // #59: "Saved" showed only in the Custom CSS row, and the controls missed changes made in the editor.
+  test('the options page follows changes made in the editor and reports saves in view', async ({ context, sw, extensionId }) => {
+    const page = await context.newPage();
+    await page.goto(`chrome-extension://${extensionId}/options.html`);
+    await expect(page.locator('input[name=viewTab][value=both]')).toBeChecked();
+    // As gD (URLs only) and :colorscheme in an open editor save them.
+    await setSettings(sw, { showTitles: { tab: false, popup: true }, theme: 'nord' });
+    await expect(page.locator('input[name=viewTab][value=urls]')).toBeChecked();
+    await expect(page.locator('input[name=theme][value=nord]')).toBeChecked();
+    await page.getByLabel('Compact').check();
+    const status = page.locator('#status');
+    await expect(status).toHaveText('Saved');
+    await expect(status).toBeInViewport();
+  });
 });
 
 for (const theme of ['light', 'tokyonight', 'catppuccin', 'kanagawa', 'rose-pine-dawn', 'gruvbox']) {

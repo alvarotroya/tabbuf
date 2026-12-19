@@ -56,6 +56,28 @@ test('first-run help keeps the popup open on blur and is marked seen once closed
   await expect.poll(seen).toBe(true);
 });
 
+// #54: all key hints were hidden under 900px, and the popup window is 760px wide.
+test('a narrow editor keeps the essential key hints', async ({ context, sw, openTab }) => {
+  await openTab('Alpha');
+  const page = await openPopup(context, sw);
+  const shown = () => page.locator('.tb-hint:visible').allTextContents();
+  await page.setViewportSize({ width: 760, height: 540 });
+  await expect.poll(shown).toEqual([':w apply', 'g? help']);
+  await page.setViewportSize({ width: 1200, height: 540 });
+  await expect.poll(shown).toEqual([':w apply', 'q close', 'gd URLs', 'gD titles', 'g? help']);
+});
+
+// #60: help was cut off in the popup and the store screenshot; the bookmark keys now show
+// only in the bookmark buffer, and the tab buffer points to them.
+test('help in the tab buffer leaves out the bookmark keys', async ({ context, sw, openTab }) => {
+  await openTab('Alpha');
+  const page = await openPopup(context, sw);
+  await keys(page, ':h<CR>');
+  await expect(page.locator('#help .dialog')).toBeVisible();
+  await expect(page.locator('#help h3', { hasText: 'Bookmarks' })).toBeHidden();
+  await expect(page.locator('#help .help-tabs-only')).toBeVisible();
+});
+
 for (const scheme of ['light', 'dark'] as const) {
   test(`screenshot (${scheme})`, async ({ context, sw, openTab }) => {
     for (const t of ['Inbox (3) - Mail', 'foo/bar: Pull request #42', 'oil.nvim README', 'Vimium wiki', 'Release notes']) {

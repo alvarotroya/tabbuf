@@ -1,6 +1,6 @@
 import { BROWSER_NAME, openShortcutSettings } from '../../src/browser/platform';
 import { viewOf, viewOptions, type View } from '../../src/core/render';
-import { applyLook, loadSettings, onSettingsChanged, saveSettings, type ConfirmMode, type Density, type OpenIn, type ThemeId } from '../../src/settings';
+import { applyLook, loadSettings, onSettingsChanged, saveSettings, type ConfirmMode, type Density, type OpenIn, type Settings, type ThemeId } from '../../src/settings';
 import { SYSTEM_THEME, THEMES, themeById } from '../../src/themes';
 
 const VARIABLES: [string, string][] = [
@@ -82,27 +82,40 @@ function renderThemes(current: ThemeId) {
   );
 }
 
+const VIEW_INPUTS = [
+  ['viewTab', 'tab'],
+  ['viewPopup', 'popup'],
+] as const;
+
+/** Check the radio buttons that match the settings. */
+function showChoices(settings: Settings) {
+  const check = (name: string, value: string) => {
+    for (const input of document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)) input.checked = input.value === value;
+  };
+  check('openIn', settings.openIn);
+  check('density', settings.density);
+  check('confirm', settings.confirm);
+  check('theme', settings.theme);
+  for (const [name, key] of VIEW_INPUTS) check(name, viewOf({ urls: settings.showUrls[key], titles: settings.showTitles[key] }));
+}
+
 async function main() {
   const settings = await loadSettings();
   applyLook({ ...settings, customCss: '' });
   renderThemes(settings.theme);
   css.value = settings.customCss;
+  showChoices(settings);
   for (const input of document.querySelectorAll<HTMLInputElement>('input[name="openIn"]')) {
-    input.checked = input.value === settings.openIn;
     input.addEventListener('change', () => void saveSettings({ openIn: input.value as OpenIn }).then(() => say('Saved')));
   }
   for (const input of document.querySelectorAll<HTMLInputElement>('input[name="density"]')) {
-    input.checked = input.value === settings.density;
     input.addEventListener('change', () => void saveSettings({ density: input.value as Density }).then(() => say('Saved')));
   }
   for (const input of document.querySelectorAll<HTMLInputElement>('input[name="confirm"]')) {
-    input.checked = input.value === settings.confirm;
     input.addEventListener('change', () => void saveSettings({ confirm: input.value as ConfirmMode }).then(() => say('Saved')));
   }
-  for (const [name, key] of [['viewTab', 'tab'], ['viewPopup', 'popup']] as const) {
-    const shown = viewOf({ urls: settings.showUrls[key], titles: settings.showTitles[key] });
+  for (const [name, key] of VIEW_INPUTS) {
     for (const input of document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)) {
-      input.checked = input.value === shown;
       input.addEventListener('change', async () => {
         const current = await loadSettings();
         const o = viewOptions(input.value as View);
@@ -134,6 +147,7 @@ async function main() {
   shortcuts.addEventListener('click', () => void openShortcutSettings());
   const [command] = (await chrome.commands.getAll()).filter((c) => c.name === 'open-manager');
   document.getElementById('shortcut')!.textContent = command?.shortcut || 'not set';
+  document.getElementById('shortcut-unset')!.hidden = Boolean(command?.shortcut);
 
   const table = document.getElementById('vars') as HTMLTableElement;
   for (const [name, what] of VARIABLES) {
@@ -143,7 +157,11 @@ async function main() {
     row.insertCell().append(code);
     row.insertCell().textContent = what;
   }
-  onSettingsChanged((s) => applyLook({ ...s, customCss: '' }));
+  // The editor changes settings too (gd, gD, :colorscheme); keep the controls in step.
+  onSettingsChanged((s) => {
+    applyLook({ ...s, customCss: '' });
+    showChoices(s);
+  });
 }
 
 void main();

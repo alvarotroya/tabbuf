@@ -22,7 +22,7 @@
       </div>
     </div>
 
-    <div id="help" class="overlay" hidden>
+    <div id="help" class="overlay" data-buffer="tabs" hidden>
       <div class="dialog help" role="dialog" aria-modal="true" aria-labelledby="help-title" tabindex="-1">
         <h2 id="help-title">Tabspoon</h2>
         <p>
@@ -39,16 +39,16 @@
             <tr><td><kbd>dd</kbd> + <kbd>p</kbd>, <kbd>:m0</kbd> · <kbd>:m$</kbd></td><td>Move tabs (to the top · to the end)</td></tr>
             <tr><td><kbd>yy</kbd> + <kbd>p</kbd>, <kbd>:t.</kbd></td><td>Duplicate a tab</td></tr>
             <tr><td><kbd>&gt;&gt;</kbd> under a header, <kbd>&lt;&lt;</kbd></td><td>Add to or remove from a group</td></tr>
-            <tr><td><code>## Name (color)</code></td><td>Group header: edit it to rename, recolour, or add <code>collapsed</code></td></tr>
+            <tr><td><code>## Name (color)</code></td><td>Group header: edit to rename, recolour or add <code>collapsed</code></td></tr>
             <tr><td>New header + indented tabs</td><td>Create a group</td></tr>
             <tr><td>New line with a URL</td><td>Open a tab</td></tr>
             <tr><td>Edit the URL after the title</td><td>Load that URL in the tab</td></tr>
             <tr><td><kbd>gd</kbd> · <kbd>:set nourls</kbd></td><td>Show or hide URLs (edited URLs stay)</td></tr>
             <tr><td><kbd>gD</kbd> · <kbd>:set notitles</kbd></td><td>Show only URLs, so <kbd>:s</kbd> and search see only URLs</td></tr>
             <tr><td><kbd>⏎</kbd></td><td>Go to the tab under the cursor</td></tr>
-            <tr><td><kbd>:w</kbd> · <kbd>:wq</kbd> · <kbd>:w!</kbd></td><td>Apply · apply and close · apply even if the window changed meanwhile</td></tr>
-            <tr><td><kbd>q</kbd> · <kbd>:q</kbd> · <kbd>:q!</kbd></td><td>Close · close · discard changes and close</td></tr>
-            <tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd> · <kbd>:e!</kbd></td><td>Reload from the browser · discard changes and reload</td></tr>
+            <tr><td><kbd>:w</kbd> · <kbd>:wq</kbd> · <kbd>:w!</kbd></td><td>Apply · apply and close · apply even if the window changed</td></tr>
+            <tr><td><kbd>q</kbd> · <kbd>:q</kbd> · <kbd>:q!</kbd></td><td>Close · close · close without applying</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd> · <kbd>:e!</kbd></td><td>Reload · discard changes and reload</td></tr>
           </tbody>
         </table>
         </section>
@@ -56,19 +56,20 @@
         <h3>Commands</h3>
         <table>
           <tbody>
-            <tr><td><kbd>:sort</kbd> · <kbd>:sort!</kbd></td><td>Sort tabs by title · in reverse. Add <code>url</code> or <code>domain</code> to sort by those. Works on a range: <kbd>:'&lt;,'&gt;sort</kbd></td></tr>
+            <tr><td><kbd>:sort</kbd> · <kbd>:sort!</kbd></td><td>Sort by title · reversed; add <code>url</code> or <code>domain</code>. Takes a range: <kbd>:'&lt;,'&gt;sort</kbd></td></tr>
             <tr><td><kbd>:groupby domain</kbd></td><td>Group ungrouped tabs that share a domain</td></tr>
-            <tr><td><kbd>:dedup</kbd></td><td>Delete duplicate tabs (marked <span class="tb-dup">dup</span>), keeping pinned, then active, then the first</td></tr>
-            <tr><td><kbd>:cleanurls</kbd></td><td>Remove tracking parameters (<code>utm_*</code>, <code>fbclid</code>, …) from URLs</td></tr>
-            <tr><td><kbd>:set nu</kbd> · <kbd>:set rnu</kbd></td><td>Line numbers · relative line numbers</td></tr>
+            <tr><td><kbd>:dedup</kbd></td><td>Close duplicates (marked <span class="tb-dup">dup</span>); keeps pinned, then active, then first</td></tr>
+            <tr><td><kbd>:cleanurls</kbd></td><td>Drop tracking parameters (<code>utm_*</code>, <code>fbclid</code>, …)</td></tr>
+            <tr><td><kbd>:set nu</kbd> · <kbd>:set rnu</kbd></td><td>Line numbers · relative</td></tr>
             <tr><td><kbd>:g/youtube/d</kbd> · <kbd>:v/jira/d</kbd></td><td>Close matching tabs · close all others</td></tr>
-            <tr><td><kbd>Tab</kbd> · <kbd>Ctrl</kbd>+<kbd>N</kbd> / <kbd>P</kbd> after <kbd>:</kbd></td><td>Complete commands and arguments</td></tr>
+            <tr><td><kbd>Tab</kbd> · <kbd>Ctrl</kbd>+<kbd>N</kbd> / <kbd>P</kbd></td><td>Complete commands and arguments after <kbd>:</kbd></td></tr>
             <tr><td><kbd>:options</kbd></td><td>Themes, custom CSS, tab or popup</td></tr>
-            <tr><td><kbd>:colorscheme</kbd> <i>name</i></td><td>Switch theme, e.g. <code>:colo tokyonight</code>; without a name, lists them</td></tr>
+            <tr><td><kbd>:colorscheme</kbd> <i>name</i></td><td>Switch theme, e.g. <code>:colo tokyonight</code>; alone, lists them</td></tr>
+            <tr class="help-tabs-only"><td><kbd>:e bookmarks</kbd></td><td>Edit bookmarks; <kbd>g?</kbd> there lists their keys</td></tr>
           </tbody>
         </table>
-        <h3>Bookmarks</h3>
-        <table>
+        <h3 class="help-bookmarks">Bookmarks</h3>
+        <table class="help-bookmarks">
           <tbody>
             <tr><td><kbd>:e bookmarks</kbd> · <kbd>:e tabs</kbd> · <kbd>Ctrl</kbd>+<kbd>^</kbd></td><td>Edit bookmarks · back to tabs · switch. Each keeps its unsaved edits</td></tr>
             <tr><td><kbd>:e bookmarks/Work</kbd></td><td>Edit only one folder</td></tr>
@@ -79,8 +80,8 @@
           </tbody>
         </table>
         <p class="muted">
-          Colours: grey, blue, red, yellow, green, pink, purple, cyan, orange. Tabs cannot be renamed: edited titles are
-          ignored and restored; name a group instead. Search and <kbd>:s</kbd> use JavaScript regular expressions.
+          Colours: grey, blue, red, yellow, green, pink, purple, cyan, orange. Edited tab titles are restored. Search
+          and <kbd>:s</kbd> use JavaScript regexes.
         </p>
         </section>
         </div>

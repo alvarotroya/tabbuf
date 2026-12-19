@@ -21,8 +21,9 @@ describe('themes', () => {
   it.each(THEMES.map((t) => [t.id, t] as const))('%s has readable text', (_id, t) => {
     const p = t.palette;
     expect(contrast(p.fg, p.bg)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(p.muted, p.bg)).toBeGreaterThanOrEqual(3);
-    expect(contrast(p.error, p.bg)).toBeGreaterThanOrEqual(3);
+    // WCAG AA for normal text: URLs, hints and the status line are muted, and small (#55).
+    expect(contrast(p.muted, p.bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(p.error, p.bg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(p.new, p.bg)).toBeGreaterThanOrEqual(3);
   });
 

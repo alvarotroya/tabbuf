@@ -185,7 +185,7 @@ async function takeScreenshots() {
   const page = await openEditor(context, sw);
   mkdirSync(screenshots, { recursive: true });
 
-  await page.screenshot({ path: path.join(screenshots, '1-tab-buffer.png') });
+  await page.screenshot({ path: path.join(screenshots, '2-tab-buffer.png') });
 
   for (const command of [':dedup', ':groupby domain']) {
     await page.keyboard.type(command);
@@ -199,7 +199,7 @@ async function takeScreenshots() {
   await page.keyboard.press('Enter');
   await page.locator('#confirm:not([hidden])').waitFor();
   await page.waitForTimeout(200);
-  await page.screenshot({ path: path.join(screenshots, '2-grouping.png') });
+  await page.screenshot({ path: path.join(screenshots, '1-grouping.png') });
   await page.keyboard.press('n');
   await page.keyboard.type(':e!');
   await page.keyboard.press('Enter');
@@ -278,7 +278,7 @@ async function recordDemo() {
 async function socialPreview() {
   const browser = await chromium.launch({ channel: 'chromium' });
   const page = await browser.newPage({ viewport: { width: 1280, height: 640 }, deviceScaleFactor: 1 });
-  const image = readFileSync(path.join(screenshots, '1-tab-buffer.png')).toString('base64');
+  const image = readFileSync(path.join(screenshots, '2-tab-buffer.png')).toString('base64');
   await page.setContent(`<!doctype html>
     <style>
       body { margin: 0; width: 1280px; height: 640px; background: #1d2021; color: #fbf1c7;

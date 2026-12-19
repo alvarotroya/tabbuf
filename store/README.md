@@ -15,7 +15,7 @@ Edit your tabs as a text buffer with Vim keys: delete, move, group and open tabs
 
 ## Description
 
-Tabspoon shows the tabs of your window as lines of text in a Vim editor.
+Tabspoon shows the tabs of your window as lines of text in an editor that uses Vim keys.
 
 - Delete a line to close a tab.
 - Move lines to reorder tabs.
@@ -39,6 +39,16 @@ No data is collected or sent anywhere. Source code: https://github.com/alvarotro
 | Icon, 128 × 128 | `public/icon/128.png`, from `scripts/icon.svg` by `pnpm icons` |
 | Screenshots, 1280 × 800 | `screenshots/`, written by `pnpm media` from the test build |
 | Small promo tile, 440 × 280 (CWS) | `promo-440x280.png`, from `scripts/promo.html` by `pnpm icons` |
+
+Screenshot captions, in upload order (the first one is the listing's lead image):
+
+| File | Caption |
+|---|---|
+| `1-grouping.png` | Edit the text, then :w lists every change before it is applied |
+| `2-tab-buffer.png` | Your tabs as lines of text, with Vim keys, groups and duplicate marks |
+| `3-bookmark-buffer.png` | Edit bookmarks the same way with :e bookmarks |
+| `4-theme-titles-only.png` | 19 themes, or your own CSS; gd hides the URLs |
+| `5-help.png` | Help opens on first use and with g? |
 
 ## Links
 
