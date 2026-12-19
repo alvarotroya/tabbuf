@@ -71,12 +71,14 @@ describe('applyPlan', () => {
     expect(failures).toEqual([]);
     expect(layout(fake)).toEqual(['Tab 2', 'Tab 3', 'Tab 4', 'Tab 5', 'Tab 6', 'Tab 7', 'Tab 8', 'Tab 1']);
     expect(fake.calls.filter((c) => c === 'move')).toHaveLength(1);
-    // Swapping two tabs: one move.
+    // Swapping two tabs: two moves, the other six keep their order.
     ({ fake, failures } = await write(many, (l) => [l[0]!, l[5]!, ...l.slice(2, 5), l[1]!, ...l.slice(6)]));
+    expect(failures).toEqual([]);
     expect(layout(fake).slice(0, 7)).toEqual(['Tab 1', 'Tab 6', 'Tab 3', 'Tab 4', 'Tab 5', 'Tab 2', 'Tab 7']);
     expect(fake.calls.filter((c) => c === 'move')).toHaveLength(2);
     // Reversed: all but one.
     ({ fake, failures } = await write(many, (l) => [...l].reverse()));
+    expect(failures).toEqual([]);
     expect(layout(fake)).toEqual(['Tab 8', 'Tab 7', 'Tab 6', 'Tab 5', 'Tab 4', 'Tab 3', 'Tab 2', 'Tab 1']);
     expect(fake.calls.filter((c) => c === 'move')).toHaveLength(7);
   });

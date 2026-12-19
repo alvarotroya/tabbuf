@@ -117,8 +117,8 @@ down here:
 - Open work is in the issues; each one names the files and a proposed fix.
   #13 tracks upstreaming the Vim patch.
 - Known CI noise: the first Firefox E2E test occasionally times out on browser
-  start-up. CI retries a failed test once; if `e2e-firefox` still fails, re-run
-  the job before investigating.
+  start-up. CI retries a failed test once; if `e2e` still fails, re-run the
+  job before investigating.
 
 ## Maintaining this file
 
