@@ -49,7 +49,8 @@ test('tabs opened meanwhile keep their place during a reorder', async ({ sw, ope
     const [t] = await chrome.tabs.query({ title: 'Late' });
     await chrome.tabs.update(t!.id!, { pinned: true });
   });
-  await late.waitForTimeout(100);
+  // The edited buffer is marked stale, not reloaded.
+  await expect(page.locator('.tb-stale')).toBeVisible();
   await keys(page, ':w<CR>y');
   await expect(page.locator('#message')).toContainText('Applied');
   expect(await layout(sw)).toEqual(['Late', 'Beta', 'Alpha']);
@@ -144,7 +145,8 @@ test('a title change while typing a : command waits for the prompt to close', as
   const page = await openManager();
   await keys(page, ':set');
   await alpha.evaluate(() => (document.title = 'Alpha renamed'));
-  await page.waitForTimeout(500);
+  // The change has arrived: the buffer is marked stale until the prompt closes.
+  await expect(page.locator('.tb-stale')).toBeAttached();
   await expect(page.locator('.cm-vim-panel input')).toHaveValue('set');
   expect((await bufferText(page)).join('|')).not.toContain('Alpha renamed');
   await page.keyboard.press('Escape');

@@ -209,7 +209,8 @@ for (const theme of ['light', 'tokyonight', 'catppuccin', 'kanagawa', 'rose-pine
     const page = await openEditorTab(context, sw, 'oil.nvim README');
     for (const [width, height] of [[1680, 900], [1280, 800]] as const) {
       await page.setViewportSize({ width, height });
-      await page.waitForTimeout(150);
+      // Two frames: CodeMirror measures and redraws for the new size.
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       if (width === 1680) await keys(page, 'Gonews.ycombinator.com<Esc>gg');
       await page.screenshot({ path: `test-results/screens/tab-${theme}-${width}.png` });
     }
@@ -400,7 +401,6 @@ test.describe('protection', () => {
     const page = await openManager();
     const lines = await page.locator('.cm-line').count();
     await keys(page, ':%s/?utm_[^\\t]*//<CR>');
-    await page.waitForTimeout(100);
     expect(await page.locator('.cm-line').count()).toBe(lines);
     await expect(page.locator('.tb-name')).toHaveText('tabspoon');
     await expect(page.locator('#message')).toContainText('Invalid regular expression');
@@ -412,7 +412,7 @@ test.describe('protection', () => {
     const page = await openManager();
     await keys(page, 'gg/Beta<CR>dd:w');
     await page.keyboard.down('Enter');
-    await page.waitForTimeout(100);
+    await expect(page.locator('#confirm')).toBeVisible();
     await page.locator('#confirm').evaluate(() =>
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true })),
     );

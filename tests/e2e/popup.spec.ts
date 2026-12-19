@@ -49,7 +49,8 @@ test('first-run help keeps the popup open on blur and is marked seen once closed
     document.hasFocus = () => false;
     window.dispatchEvent(new Event('blur'));
   });
-  await page.waitForTimeout(300);
+  // The blur handler checks after a 100 ms timer; one set now with the same delay runs after it.
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 100)));
   expect(page.isClosed()).toBe(false);
   await page.keyboard.press('q');
   await expect(page.locator('#help')).toBeHidden();

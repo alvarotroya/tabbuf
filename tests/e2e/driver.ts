@@ -54,11 +54,43 @@ const NAMED: Record<string, { playwright: string; webdriver: string[] }> = {
   '<CR>': { playwright: 'Enter', webdriver: [''] },
   '<Esc>': { playwright: 'Escape', webdriver: [''] },
   '<Tab>': { playwright: 'Tab', webdriver: [''] },
+  '<S-Tab>': { playwright: 'Shift+Tab', webdriver: ['', ''] },
   '<C-l>': { playwright: 'Control+l', webdriver: ['', 'l'] },
+  '<C-n>': { playwright: 'Control+n', webdriver: ['', 'n'] },
+  '<C-p>': { playwright: 'Control+p', webdriver: ['', 'p'] },
 };
-const KEY_PARTS = /(<CR>|<Esc>|<Tab>|<C-l>)/;
+const KEY_PARTS = /(<CR>|<Esc>|<Tab>|<S-Tab>|<C-l>|<C-n>|<C-p>)/;
 
-function bufferLines(): string[] {
+function promptOpen(): boolean {
+  return !!document.querySelector('.cm-vim-panel input');
+}
+
+/**
+ * After Enter in the Vim command line: the line has closed, and a write (which marks the
+ * editor aria-busy) has finished or is showing its dialog.
+ */
+function commandDone(): boolean {
+  if (document.querySelector('.cm-vim-panel input')) return false;
+  return !document.getElementById('editor')?.hasAttribute('aria-busy') || !!document.querySelector('.overlay:not([hidden])');
+}
+
+/** Types Vim keys into a Playwright page. Named keys are pressed; see `KEY_PARTS`. */
+export async function typeKeys(page: Page, input: string) {
+  for (const part of input.split(KEY_PARTS).filter(Boolean)) {
+    const named = NAMED[part];
+    if (!named) {
+      await page.keyboard.type(part);
+      continue;
+    }
+    const command = part === '<CR>' && (await page.evaluate(promptOpen));
+    await page.keyboard.press(named.playwright);
+    // `:q` closes the page it ran in.
+    if (command) await page.waitForFunction(commandDone).catch((e) => (page.isClosed() ? undefined : Promise.reject(e)));
+  }
+}
+
+/** Buffer lines as shown, with the URL after a tab character where shown. */
+export function bufferLines(): string[] {
   return [...document.querySelectorAll('.cm-line')].map((el) => {
     const copy = el.cloneNode(true) as HTMLElement;
     for (const w of copy.querySelectorAll('.tb-sep')) w.replaceWith('\t');
@@ -67,7 +99,7 @@ function bufferLines(): string[] {
 }
 
 /** The buffer is rendered and has focus, so typed keys reach Vim. */
-function editorReady(): boolean {
+export function editorReady(): boolean {
   const content = document.querySelector('.cm-content');
   return !!content && content.textContent !== '' && document.activeElement === content;
 }
@@ -77,13 +109,16 @@ function visibleText(selector: string): string {
   return el?.checkVisibility() ? (el.textContent ?? '') : '';
 }
 
-/** Test pages of a window as `[group] title`, read with the extension's APIs. */
-async function windowLayout(arg: { site: string; windowId?: number }): Promise<string[]> {
+/**
+ * Tabs as `[group] title`, in window and tab order, read with the extension's APIs: the test
+ * pages of `site`, or without it every tab but extension pages and blank ones.
+ */
+export async function windowLayout(arg: { site?: string; windowId?: number }): Promise<string[]> {
   const tabs = await chrome.tabs.query(arg.windowId !== undefined ? { windowId: arg.windowId } : {});
   const groups = await chrome.tabGroups.query({});
   return tabs
-    .filter((t) => t.url?.startsWith(arg.site))
-    .sort((a, b) => a.index - b.index)
+    .filter((t) => (arg.site ? t.url?.startsWith(arg.site) : !/^(chrome|moz)-extension:|^about:blank$/.test(t.url ?? '')))
+    .sort((a, b) => a.windowId - b.windowId || a.index - b.index)
     .map((t) => {
       const g = groups.find((x) => x.id === t.groupId);
       return g ? `[${g.title}] ${t.title}` : (t.title ?? '');
@@ -110,14 +145,7 @@ export async function chromiumDriver(site: string, build: Build): Promise<Driver
       await page.goto(`chrome-extension://${extensionId}/manager.html`);
       await page.waitForFunction(editorReady);
     },
-    async keys(input) {
-      for (const part of input.split(KEY_PARTS).filter(Boolean)) {
-        const named = NAMED[part];
-        if (named) await editor().keyboard.press(named.playwright);
-        else await editor().keyboard.type(part, { delay: 10 });
-        if (part === '<CR>') await editor().waitForTimeout(50);
-      }
-    },
+    keys: (input) => typeKeys(editor(), input),
     buffer: () => editor().evaluate(bufferLines),
     text: (selector) => editor().evaluate(visibleText, selector),
     readTabs: () => sw.evaluate(windowLayout, { site, windowId: undefined }),
@@ -218,8 +246,9 @@ export async function firefoxDriver(site: string, build: Build): Promise<Driver>
         const b = await inEditor();
         for (const part of input.split(KEY_PARTS).filter(Boolean)) {
           const named = NAMED[part];
+          const command = part === '<CR>' && (await b.execute(promptOpen));
           await b.keys(named ? named.webdriver : [...part]);
-          if (part === '<CR>') await b.pause(50);
+          if (command) await b.waitUntil(() => b.execute(commandDone));
         }
       },
       buffer: async () => (await inEditor()).execute(bufferLines),
