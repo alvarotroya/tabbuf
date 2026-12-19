@@ -94,7 +94,7 @@ After `:w`, a dialog lists the actions grouped by type (close, open, load a new 
 
 With "confirm: only when tabs close, open or load" set, writes that only move tabs or change groups apply without the dialog.
 
-After a failed `:w` the cursor moves to the first error; error lines have a red edge and an `E:` note. After applying, the buffer is re-read from the browser and any action that failed is reported.
+After a failed `:w` the cursor moves to the first error; error lines have a red edge and an `E:` note. After applying, the buffer is re-read from the browser and any action that failed is reported: one in the message line, several as a list in a dialog. Firefox refuses to open privileged pages (`about:` pages other than `about:blank`, `chrome:`, `chrome-extension:`, `file:`, `view-source:`) from an extension, so in Firefox a line with such a URL is an error while planning, before anything is applied.
 
 ## Keys
 
@@ -133,7 +133,7 @@ Search and `:s` use JavaScript regular expressions (the Vim library's default). 
 
 ## Changes made outside the buffer
 
-The extension watches tab events. When the buffer has no unsaved changes, it is re-rendered (keeping the cursor on the same tab). When it has unsaved changes, the status line shows that the window has changed, and `:w` refuses with `W11` if tabs were reordered, pinned or regrouped, or groups renamed, recoloured or collapsed; `:e!` reloads and `:w!` applies anyway. Tabs opened or closed meanwhile do not block a write: closed ones are skipped and reported, new ones keep their place. A re-render clears undo history, since undo across it would edit the wrong lines.
+The extension watches tab events. When the buffer has no unsaved changes, it is re-rendered (keeping the cursor on the same tab), but not in the middle of a Vim command: with the `:` or `/` prompt open, or an operator or count typed, the re-render waits until Vim is idle again. Changes made while a write is running, including while its confirmation is open, mark the buffer as changed until the reload after the write. When it has unsaved changes, the status line shows that the window has changed, and `:w` refuses with `W11` if tabs were reordered, pinned or regrouped, or groups renamed, recoloured or collapsed; `:e!` reloads and `:w!` applies anyway. Tabs opened or closed meanwhile do not block a write: closed ones are skipped and reported, new ones keep their place. A re-render clears undo history, since undo across it would edit the wrong lines.
 
 ## Applying a plan
 
@@ -171,7 +171,7 @@ src/core/            pure TypeScript, unit tested, no browser APIs (enforced by 
     export.ts        bookmarks HTML file (:export)
     transforms.ts    :sort, :dedup, :cleanurls in the bookmark buffer
 src/browser/         browser API calls
-  platform.ts        what differs between Chrome and Firefox: favicons, shortcut settings, the bookmarks permission
+  platform.ts        what differs between Chrome and Firefox: favicons, URLs Firefox will not open, shortcut settings, the bookmarks permission
   state.ts           read a window's tabs and groups
   apply.ts           carry out a plan
   bookmarks.ts       read the bookmark tree, apply a bookmark plan, keep the journal
@@ -216,7 +216,7 @@ Permissions: `tabs`, `tabGroups`, `favicon`, `storage` (settings, the bookmark j
 - Firefox separators render as `/b<id> ---`. They can be moved and deleted, not edited or copied, and `:sort` sorts the lines between two separators on their own. `:undowrite` does not bring them back.
 - A plan has creates (at the end of their parent), the children order of each changed folder (applied by moving each child to its index, parents first), updates (title, URL) and removals (only the top-most of a deleted subtree).
 - Deleting a folder: allowed when its contents are deleted with it, which is what `dd` on a closed fold does. Deleting an open folder's line while its children stay is an error; otherwise they would land in the folder above without the user meaning to.
-- Before removing, the subtree is saved with `getSubTree` to a journal in `storage.local` (last 20 writes). `:undowrite` turns the latest entry back into new lines in the buffer; the user writes them like any other edit. Restored bookmarks get new IDs and dates; Chrome has no way to keep them.
+- Before removing, the subtree is saved with `getSubTree` to a journal in `storage.local` (last 20 writes). When the journal cannot be saved, for example because storage is full after deleting a very large folder, older entries are dropped and the user is told; only if the new entry alone cannot be saved is nothing deleted. `:undowrite` turns the latest entry back into new lines in the buffer; the user writes them like any other edit. Restored bookmarks get new IDs and dates; Chrome has no way to keep them.
 - Folding is CodeMirror's `foldService` by indentation. `zM` folds every level, where CodeMirror's `foldAll` folds only the outermost ranges. Vim's linewise operators did not know about folds; the patch below lets them treat a closed fold as one line, as Vim does.
 - Top folders with the same name (account and device bookmarks, Chrome 134+) are labelled from the `syncing` field; older Chrome shows them without labels.
 

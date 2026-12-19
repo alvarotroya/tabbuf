@@ -22,17 +22,44 @@ export function watchMode(app: EditorApp) {
   cm.on('vim-mode-change', (e: { mode: string; subMode?: string }) => {
     app.mode = e.mode + (e.subMode === 'linewise' ? ' line' : e.subMode === 'blockwise' ? ' block' : '');
     updateBar(app);
+    settled(app);
   });
   // Signalled after the key was handled; a finished command has cleared the status by then.
   cm.on('vim-keypress', () => {
     const state = cm.state.vim;
     app.pendingKeys = state && !state.insertMode ? (state.status ?? '') : '';
     updateBar(app);
+    settled(app);
   });
   cm.on('vim-command-done', () => {
     app.pendingKeys = '';
     updateBar(app);
+    settled(app);
   });
+  // The `:` or `/` prompt opened or closed.
+  cm.on('dialog', () => settled(app));
+}
+
+/**
+ * Whether Vim is at rest in normal mode: no `:` or `/` prompt open, no operator or count
+ * typed, not inserting or selecting. Re-rendering the buffer now cuts nothing short.
+ */
+export function vimIdle(app: EditorApp): boolean {
+  const cm = getCM(app.view);
+  const vim = cm?.state.vim;
+  return !!vim && !vim.insertMode && !vim.visualMode && !cm.state.dialog && app.pendingKeys === '';
+}
+
+/** Run `fn` once, the next time Vim is idle (see vimIdle). */
+export function whenVimIdle(app: EditorApp, fn: () => void) {
+  app.idleWaiters.add(fn);
+}
+
+function settled(app: EditorApp) {
+  if (app.idleWaiters.size === 0 || !vimIdle(app)) return;
+  const waiters = [...app.idleWaiters];
+  app.idleWaiters.clear();
+  for (const fn of waiters) fn();
 }
 
 /**

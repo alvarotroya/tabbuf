@@ -1,9 +1,10 @@
 import { applyPlan } from '../browser/apply';
+import { cannotOpen } from '../browser/platform';
 import { isSimple, planBuffer, rearrangedSince } from '../core/plan';
 import type { WindowState } from '../core/types';
 import { switchTo } from './buffers';
 import { cursorTabId, jumpToLine } from './cursor';
-import { confirmPlan, showMessage } from './dialogs';
+import { confirmPlan, reportFailures, showMessage } from './dialogs';
 import type { EditorApp } from './state';
 import { setContext } from './tabs/decorations';
 import { readTarget, reload } from './tabs/buffer';
@@ -27,7 +28,7 @@ export async function write(app: EditorApp, force = false): Promise<boolean> {
     const { view, bookmarks } = app;
     const result = planBuffer(
       app.base,
-      { ...app.rendered, urlView: bufferView(app) === 'urls', bookmarkUrl: (id) => bookmarks.base?.nodes.get(id)?.url },
+      { ...app.rendered, urlView: bufferView(app) === 'urls', bookmarkUrl: (id) => bookmarks.base?.nodes.get(id)?.url, cannotOpen },
       view.state.doc.toString(),
       current,
     );
@@ -65,7 +66,7 @@ export async function write(app: EditorApp, force = false): Promise<boolean> {
     // Every tab was closed. In a popup the window closed with them; a tab editor stays.
     if (p.entries.length === 0 && app.selfTabId === undefined) return true;
     await reload(app, { fresh: true, keepTab });
-    if (failures.length > 0) showMessage(app, `${failures.length} action(s) failed: ${failures.join('; ')}`, 'error');
+    if (failures.length > 0) reportFailures(app, failures);
     else showMessage(app, appliedMessage(p, reopenKey));
     return failures.length === 0;
   } finally {

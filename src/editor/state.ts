@@ -35,6 +35,8 @@ export class EditorApp {
   statusDom: HTMLElement | undefined;
   busy = false;
   closing = false;
+  /** Called once Vim is next idle; see whenVimIdle. */
+  idleWaiters = new Set<() => void>();
 
   /** The state the tab buffer was last rendered from. */
   base!: WindowState;

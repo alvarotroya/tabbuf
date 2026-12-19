@@ -8,9 +8,11 @@ import {
   changeSections,
   confirmAnswer,
   dialogHandles,
+  failureMessage,
   fitTitleWidth,
   helpCloses,
   rewriteSpec,
+  reasonText,
   scrollAmount,
   uncaughtMessage,
 } from '../../src/editor/ui';
@@ -129,6 +131,24 @@ describe('uncaught errors', () => {
       'E486: Invalid regular expression: /?a/: Nothing to repeat',
     );
     expect(uncaughtMessage('Uncaught TypeError: x')).toBe('Error: TypeError: x');
+  });
+});
+
+describe('rejected promises', () => {
+  // #43: a failed write, reload or switch showed nothing.
+  it('report the reason\'s message', () => {
+    expect(uncaughtMessage(reasonText(new Error('No window with id: 7.')))).toBe('Error: No window with id: 7.');
+    expect(reasonText({ message: 'Tabs cannot be edited right now' })).toBe('Tabs cannot be edited right now');
+    expect(reasonText('plain')).toBe('plain');
+    expect(reasonText(undefined)).toBe('undefined');
+  });
+});
+
+describe('failed writes', () => {
+  // #58: every failure was joined into one message line.
+  it('name a single failure in the message and count several', () => {
+    expect(failureMessage(['close A: gone'])).toBe('1 action failed: close A: gone');
+    expect(failureMessage(['close A: gone', 'move B: gone'])).toBe('2 actions failed');
   });
 });
 

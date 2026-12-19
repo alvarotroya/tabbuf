@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyBookmarkPlan } from '../../src/browser/bookmarks';
+import { appliedMessage } from '../../src/editor/bookmarks/buffer';
 import { cleanUrl, duplicateKey } from '../../src/core/transforms';
 import { exportHtml } from '../../src/core/bookmarks/export';
 import { restoreEntry } from '../../src/core/bookmarks/journal';
@@ -268,6 +269,37 @@ describe('writing bookmarks', () => {
     await applyBookmarkPlan(r.ok ? r.plan : (undefined as never), rendered().nodes, api, journal);
     expect(journal.entries).toHaveLength(20);
     expect(journal.entries[0]!.time).toBe(1);
+  });
+
+  // #48: a journal too big for storage blocked every later delete.
+  it('drops older journal entries when the journal cannot be saved, and still deletes', async () => {
+    const journal = new MemoryJournal();
+    journal.entries = Array.from({ length: 5 }, (_, i) => ({ time: i, removed: [] }));
+    const save = journal.save.bind(journal);
+    journal.save = async (entries) => {
+      if (entries.length > 1) throw new Error('QUOTA_BYTES quota exceeded');
+      return save(entries);
+    };
+    const api = new FakeApi(tree());
+    const r = plan(lines().filter((x) => !x.includes('/b30 ')));
+    const result = await applyBookmarkPlan(r.ok ? r.plan : (undefined as never), rendered().nodes, api, journal);
+    expect(result).toEqual({ failures: [], shortened: true });
+    expect(journal.entries).toHaveLength(1);
+    expect(journal.entries[0]!.removed).toHaveLength(1);
+    expect(api.calls.some((c) => c.startsWith('remove'))).toBe(true);
+    expect(appliedMessage(r.ok ? r.plan : (undefined as never), true)).toMatch(/Older :undowrite history was dropped/);
+  });
+
+  it('deletes nothing when even the new journal entry cannot be saved', async () => {
+    const journal = new MemoryJournal();
+    journal.save = async () => {
+      throw new Error('QUOTA_BYTES quota exceeded');
+    };
+    const api = new FakeApi(tree());
+    const r = plan(lines().filter((x) => !x.includes('/b30 ')));
+    const { failures } = await applyBookmarkPlan(r.ok ? r.plan : (undefined as never), rendered().nodes, api, journal);
+    expect(failures).toEqual(['save the undo journal: QUOTA_BYTES quota exceeded; nothing deleted']);
+    expect(api.calls.some((c) => c.startsWith('remove'))).toBe(false);
   });
 
   it('reports failed calls and continues', async () => {

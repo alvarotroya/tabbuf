@@ -41,21 +41,59 @@ export const DEFAULTS: Settings = {
 
 const KEY = 'settings';
 
-export async function loadSettings(): Promise<Settings> {
-  const stored = (await chrome.storage.local.get(KEY))[KEY] as Partial<Settings> | undefined;
-  const settings = { ...DEFAULTS, ...stored, showUrls: { ...DEFAULTS.showUrls, ...stored?.showUrls },
-    showTitles: { ...DEFAULTS.showTitles, ...stored?.showTitles },
-  };
-  if (settings.density !== 'compact') settings.density = 'comfortable';
-  if (settings.confirm !== 'simple') settings.confirm = 'always';
-  if (!['both', 'titles', 'urls'].includes(settings.bookmarkView)) settings.bookmarkView = 'both';
-  if (settings.theme !== SYSTEM_THEME.id && !themeById(settings.theme)) settings.theme = DEFAULTS.theme;
-  return settings;
+const OPEN_IN: readonly OpenIn[] = ['tab', 'popup'];
+const VIEWS: readonly View[] = ['both', 'titles', 'urls'];
+
+/** An object's fields, or an empty record for anything else. */
+function fieldsOf(v: unknown): Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 }
 
-export async function saveSettings(changes: Partial<Settings>): Promise<Settings> {
-  const next = { ...(await loadSettings()), ...changes };
-  await chrome.storage.local.set({ [KEY]: next });
+const oneOf = <T>(v: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(v as T) ? (v as T) : fallback);
+const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
+
+function perEditor(v: unknown, fallback: Record<OpenIn, boolean>): Record<OpenIn, boolean> {
+  const f = fieldsOf(v);
+  return { tab: bool(f.tab, fallback.tab), popup: bool(f.popup, fallback.popup) };
+}
+
+/**
+ * Whatever is in storage, made into settings the code can trust: each field of the wrong
+ * type or with an unknown value falls back to its default, and unknown fields are dropped.
+ */
+export function normalizeSettings(raw: unknown): Settings {
+  const f = fieldsOf(raw);
+  const theme = typeof f.theme === 'string' && (f.theme === SYSTEM_THEME.id || themeById(f.theme)) ? f.theme : DEFAULTS.theme;
+  return {
+    openIn: oneOf(f.openIn, OPEN_IN, DEFAULTS.openIn),
+    theme,
+    customCss: typeof f.customCss === 'string' ? f.customCss : DEFAULTS.customCss,
+    density: oneOf<Density>(f.density, ['comfortable', 'compact'], DEFAULTS.density),
+    showUrls: perEditor(f.showUrls, DEFAULTS.showUrls),
+    showTitles: perEditor(f.showTitles, DEFAULTS.showTitles),
+    bookmarkView: oneOf(f.bookmarkView, VIEWS, DEFAULTS.bookmarkView),
+    confirm: oneOf<ConfirmMode>(f.confirm, ['always', 'simple'], DEFAULTS.confirm),
+    seenHelp: bool(f.seenHelp, DEFAULTS.seenHelp),
+  };
+}
+
+export async function loadSettings(): Promise<Settings> {
+  return normalizeSettings((await chrome.storage.local.get(KEY))[KEY]);
+}
+
+let saving: Promise<unknown> = Promise.resolve();
+
+/**
+ * Change some settings. Saves run one after another, so two close together cannot read the
+ * same old settings and drop each other's change.
+ */
+export function saveSettings(changes: Partial<Settings>): Promise<Settings> {
+  const next = saving.then(async () => {
+    const settings = { ...(await loadSettings()), ...changes };
+    await chrome.storage.local.set({ [KEY]: settings });
+    return settings;
+  });
+  saving = next.catch(() => {});
   return next;
 }
 

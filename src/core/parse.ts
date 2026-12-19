@@ -103,6 +103,16 @@ export function parse(text: string): { lines: ParsedLine[]; errors: LineError[] 
 
 const OPENABLE_SCHEMES = ['http:', 'https:', 'file:', 'ftp:', 'chrome:', 'chrome-extension:', 'about:', 'view-source:'];
 
+/** Schemes Firefox refuses in tabs.create and tabs.update; of about: pages it opens only about:blank. */
+const FIREFOX_REFUSED = ['about:', 'chrome:', 'chrome-extension:', 'file:', 'view-source:'];
+
+/** Why Firefox will not open a URL (one normalizeUrl accepts) in a tab, or undefined when it will. */
+export function firefoxCannotOpen(url: string): string | undefined {
+  if (url === 'about:blank') return undefined;
+  const scheme = /^[a-z][a-z0-9+.-]*:/i.exec(url)?.[0].toLowerCase();
+  return scheme && FIREFOX_REFUSED.includes(scheme) ? `Firefox does not let extensions open ${scheme} pages: "${url}"` : undefined;
+}
+
 /**
  * Whether a line's text, without a tab character, names a folder: it ends in `/` and is not a
  * URL. A bare domain such as `github.com/` counts as a folder; `github.com/docs/` and

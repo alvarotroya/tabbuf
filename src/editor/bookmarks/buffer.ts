@@ -1,6 +1,5 @@
 import type { EditorState, Extension } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
-import { getCM } from '@replit/codemirror-vim';
 import { hasBookmarks, requestBookmarks } from '../../browser/platform';
 import { applyBookmarkPlan, readBookmarks, storageJournal, watchBookmarks, type BookmarksApi } from '../../browser/bookmarks';
 import { exportHtml } from '../../core/bookmarks/export';
@@ -30,6 +29,8 @@ export interface BookmarkEnv {
   swapState(state: EditorState): EditorState;
   showMessage(text: string, kind?: 'info' | 'error'): void;
   confirm(title: string, sections: Section[]): Promise<boolean>;
+  /** Say that some actions of a write failed, then `note`; more than one are listed in a dialog. */
+  reportFailures(failures: string[], note?: string): void;
   rewrite(fn: (lines: string[]) => { lines: string[]; message: string }): void;
   updateBar(): void;
   jumpToLine(line: number): void;
@@ -40,6 +41,10 @@ export interface BookmarkEnv {
   saveView(view: View): void;
   /** Open a URL from a bookmark line, as Enter does. */
   openUrl(url: string): void;
+  /** Whether Vim is at rest in normal mode, with no prompt open and no keys pending. */
+  vimIdle(): boolean;
+  /** Run `fn` once, the next time Vim is idle. */
+  whenVimIdle(fn: () => void): void;
 }
 
 const api = () => chrome.bookmarks as unknown as BookmarksApi;
@@ -174,23 +179,33 @@ export class BookmarkBuffer {
     this.env.updateBar();
   }
 
-  /** Keep the buffer in step with changes made elsewhere: re-render when clean, else mark stale. */
+  /**
+   * Keep the buffer in step with changes made elsewhere: re-render when clean and Vim is idle,
+   * else mark it stale. A clean buffer waiting for Vim (an open `:` prompt) re-renders after.
+   */
   private listen() {
     if (this.listening) return;
     this.listening = true;
     let timer: number | undefined;
-    const changed = () => {
-      if (this.busy || this.importing) return;
+    const markStale = () => {
+      this.stale = true;
+      this.env.updateBar();
+    };
+    const settle = () => {
+      // A write is running; the reload after it clears the mark.
+      if (this.busy || !this.env.active() || this.isModified()) return markStale();
+      if (this.env.vimIdle()) return void this.reload();
+      markStale();
+      this.env.whenVimIdle(schedule);
+    };
+    const schedule = () => {
       clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        if (this.busy) return;
-        const vim = this.env.active() ? getCM(this.env.view())?.state.vim : undefined;
-        if (this.env.active() && !this.isModified() && vim && !vim.insertMode && !vim.visualMode) void this.reload();
-        else {
-          this.stale = true;
-          this.env.updateBar();
-        }
-      }, 150);
+      timer = window.setTimeout(settle, 150);
+    };
+    const changed = () => {
+      if (this.importing) return;
+      if (this.busy) return markStale();
+      schedule();
     };
     watchBookmarks(changed, (importing) => {
       this.importing = importing;
@@ -224,15 +239,15 @@ export class BookmarkBuffer {
         this.env.showMessage('Cancelled');
         return false;
       }
-      const { failures } = await applyBookmarkPlan(p, this.base.nodes, api(), storageJournal);
+      const { failures, shortened } = await applyBookmarkPlan(p, this.base.nodes, api(), storageJournal);
       if (failures.length === 0 && this.restoring !== undefined) {
         const time = this.restoring;
         await storageJournal.save((await storageJournal.load()).filter((e) => e.time !== time));
       }
       this.restoring = undefined;
       await this.reload(true);
-      if (failures.length > 0) this.env.showMessage(`${failures.length} action(s) failed: ${failures.join('; ')}`, 'error');
-      else this.env.showMessage(appliedMessage(p));
+      if (failures.length > 0) this.env.reportFailures(failures, shortened ? HISTORY_DROPPED : '');
+      else this.env.showMessage(appliedMessage(p, shortened));
       return failures.length === 0;
     } finally {
       this.busy = false;
@@ -381,7 +396,10 @@ export function bookmarkSections(p: BookmarkPlan): Section[] {
   return out;
 }
 
-export function appliedMessage(p: BookmarkPlan): string {
+const HISTORY_DROPPED = '. Older :undowrite history was dropped: storage was full';
+
+/** `shortened`: older :undowrite history was dropped to make room for this write's. */
+export function appliedMessage(p: BookmarkPlan, shortened = false): string {
   const n = (s: BookmarkSection) => p.changes.filter((c) => c.section === s).length;
   const parts = [
     n('Create') && `created ${n('Create')}`,
@@ -390,5 +408,6 @@ export function appliedMessage(p: BookmarkPlan): string {
     n('Change URL') && `changed ${plural(n('Change URL'), 'URL')}`,
     n('Delete') && `deleted ${n('Delete')}`,
   ].filter(Boolean);
-  return `Applied: ${parts.join(', ')}${n('Delete') ? '. :undowrite restores what was deleted' : ''}`;
+  const undo = n('Delete') ? '. :undowrite restores what was deleted' : '';
+  return `Applied: ${parts.join(', ')}${undo}${shortened ? HISTORY_DROPPED : ''}`;
 }

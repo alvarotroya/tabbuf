@@ -53,8 +53,10 @@ export async function applyBookmarkPlan(
   nodes: Map<string, NodeInfo>,
   api: BookmarksApi,
   journal: JournalStore,
-): Promise<{ failures: string[] }> {
+): Promise<{ failures: string[]; shortened: boolean }> {
   const failures: string[] = [];
+  /** Older journal entries were dropped to make room for this write's. */
+  let shortened = false;
   const created = new Map<string, string>();
   const resolve = (ref: { id: string } | { key: string }) => ('id' in ref ? ref.id : created.get(ref.key));
 
@@ -121,10 +123,9 @@ export async function applyBookmarkPlan(
       }
     }
     try {
-      const entries = await journal.load();
-      await journal.save([...entries, entry].slice(-JOURNAL_SIZE));
+      shortened = await saveJournal(journal, entry);
     } catch (e) {
-      return { failures: [...failures, `save the undo journal: ${message(e)}; nothing deleted`] };
+      return { failures: [...failures, `save the undo journal: ${message(e)}; nothing deleted`], shortened };
     }
     for (const id of saved) {
       try {
@@ -135,7 +136,24 @@ export async function applyBookmarkPlan(
       }
     }
   }
-  return { failures };
+  return { failures, shortened };
+}
+
+/**
+ * Add an entry to the journal. When that fails, for example because a very large folder
+ * was deleted and storage is full, try once more with only the new entry, so the journal
+ * cannot block every later delete. Returns whether older entries were dropped.
+ */
+async function saveJournal(journal: JournalStore, entry: JournalEntry): Promise<boolean> {
+  const entries = await journal.load();
+  try {
+    await journal.save([...entries, entry].slice(-JOURNAL_SIZE));
+    return false;
+  } catch (e) {
+    if (entries.length === 0) throw e;
+    await journal.save([entry]);
+    return true;
+  }
 }
 
 function message(e: unknown): string {

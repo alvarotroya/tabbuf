@@ -1,6 +1,6 @@
 import type { Plan } from '../core/plan';
 import type { EditorApp } from './state';
-import { changeSections, confirmAnswer, dialogHandles, helpCloses, plural, scrollAmount, type Section } from './ui';
+import { changeSections, confirmAnswer, dialogHandles, failureMessage, helpCloses, plural, scrollAmount, type Section } from './ui';
 
 /** The message line under the buffer. */
 export function showMessage(app: EditorApp, text: string, kind: 'info' | 'error' = 'info') {
@@ -13,6 +13,32 @@ export function confirmPlan(app: EditorApp, p: Plan): Promise<boolean> {
 }
 
 export function confirmSections(app: EditorApp, title: string, sections: Section[]): Promise<boolean> {
+  fillSections(app, title, sections);
+  return modal(app, app.dom.confirm, confirmAnswer, (answer) => answer === 'yes');
+}
+
+/**
+ * Say that some actions of a write failed, followed by `note`: one in the message line, more as
+ * a list in the confirmation dialog, which then has only an OK button.
+ */
+export function reportFailures(app: EditorApp, failures: string[], note = '') {
+  showMessage(app, failureMessage(failures) + note, 'error');
+  if (failures.length < 2) return;
+  fillSections(app, failureMessage(failures), [['Failed', failures, 'warn']]);
+  const no = app.dom.confirm.querySelector<HTMLElement>('[data-answer="no"]');
+  const yes = app.dom.confirm.querySelector<HTMLElement>('[data-answer="yes"]');
+  const label = yes ? [...yes.childNodes] : [];
+  if (no) no.hidden = true;
+  const kbd = document.createElement('kbd');
+  kbd.textContent = 'Enter';
+  yes?.replaceChildren(kbd, ' OK');
+  void modal(app, app.dom.confirm, (key) => (confirmAnswer(key) === undefined ? undefined : true), () => true).then(() => {
+    if (no) no.hidden = false;
+    yes?.replaceChildren(...label);
+  });
+}
+
+function fillSections(app: EditorApp, title: string, sections: Section[]) {
   const body = app.dom.confirmBody;
   body.replaceChildren();
   app.dom.confirmTitle.textContent = title;
@@ -29,7 +55,6 @@ export function confirmSections(app: EditorApp, title: string, sections: Section
     }
     body.append(h, ul);
   }
-  return modal(app, app.dom.confirm, confirmAnswer, (answer) => answer === 'yes');
 }
 
 /**
@@ -75,9 +100,10 @@ function modal<T>(
   });
 }
 
-export function showHelp(app: EditorApp) {
+/** Show help; resolves when it is closed. */
+export async function showHelp(app: EditorApp): Promise<void> {
   let previous = '';
-  void modal(
+  await modal(
     app,
     app.dom.help,
     (key) => {
