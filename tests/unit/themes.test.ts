@@ -22,8 +22,11 @@ describe('themes', () => {
     const p = t.palette;
     expect(contrast(p.fg, p.bg)).toBeGreaterThanOrEqual(4.5);
     // WCAG AA for normal text: URLs, hints and the status line are muted, and small (#55).
-    expect(contrast(p.muted, p.bg)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(p.error, p.bg)).toBeGreaterThanOrEqual(4.5);
+    // Muted and error text also sits on the surface of dialogs, help and the options page.
+    for (const back of [p.bg, p.surface]) {
+      expect(contrast(p.muted, back)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p.error, back)).toBeGreaterThanOrEqual(4.5);
+    }
     expect(contrast(p.new, p.bg)).toBeGreaterThanOrEqual(3);
   });
 
